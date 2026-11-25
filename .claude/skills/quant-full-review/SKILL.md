@@ -20,7 +20,10 @@ The review has two goals, in this order:
 Form is a third concern: it runs once, after both goals are met.
 
 Argument: a chapter file or stem (`04g`, `book/04g-joint-allocation.qmd`) or `next`.
-Optional: `iter=N` (max iterations, default 3).
+Optional: `iter=N` (max iterations, default 3); `round=2` (a fresh pass over an already
+reviewed book: reports go to `.claude/review/<ch>/r2/` with the same file names, and
+the status rows to `.claude/review/STATUS-r2.md`; `THREAD.md` is read, never rewritten,
+until a chapter's round-2 text changes what it establishes).
 
 ## Team
 
@@ -32,11 +35,20 @@ Optional: `iter=N` (max iterations, default 3).
 | `quant-advice` | verdict APPROVED / REJECTED | nothing | `<ch>-D<n>`, `<ch>-M<n>` |
 | `quant-writer` | fixes content (D, M, B, C) | prose | `ID -> fixed/contested` table |
 | `quant-editor` | form, once content is approved | chunk options, captions | `<ch>-E<n>` |
+| `nature-reviewer` (external skill, `~/.agents/skills/nature-reviewer`) | advisory referee report, Nature style | nothing | `<ch>-X<n>` |
+| `academic-paper-reviewer` (external skill, `~/.agents/skills/academic-paper-reviewer`) | advisory 5-seat panel, methodology focus | nothing | `<ch>-P<n>` |
+
+The two external skills are **generic** (written for articles, not for a book on
+quantitative genetics): they know nothing of `THREAD.md`, the `ref_*` oracles or the
+book's notation. Their findings are advisory input to `quant-advice`, which upholds or
+dismisses each X/P ID with evidence and re-issues the upheld ones as its own D/M IDs.
+No X or P ID is ever fixed directly.
 
 ## State
 
 All reports live in `.claude/review/<ch>/` (tracked, build-ignored):
-`it<k>-audit.md`, `it<k>-refs.md`, `it<k>-continuity.md`, `it<k>-verdict.md`,
+`it<k>-audit.md`, `it<k>-refs.md`, `it<k>-continuity.md`, `it<k>-nature.md`,
+`it<k>-panel.md`, `it<k>-verdict.md`,
 `it<k>-response.md`, `editor.md`.
 
 `.claude/review/STATUS.md` (create it if absent) has one row per chapter and per part:
@@ -74,7 +86,20 @@ sets `effort: high`, and that is the review standard.
    `it1-audit.md`; `quant-refcheck` on this chapter -> `it1-refs.md`;
    `quant-continuity` in chapter mode, with `THREAD.md` -> `it1-continuity.md`. `Owed`
    items naming this chapter and open `part-*.md` findings are input to all three.
-2. **Verdict.** `quant-advice` reads the chapter, the three reports and `THREAD.md` ->
+   **External referees (parallel with the above, read-only).** Two fresh general-purpose
+   subagents, one per skill. Each is told to read the installed `SKILL.md` and follow it
+   on this chapter as a bounded review (chapter, not manuscript: say so in the
+   assessment boundary), to ground every concern in `file:line`, to use `THREAD.md`
+   only as the record of what earlier chapters establish, and to write only its report:
+   `nature-reviewer` -> `it1-nature.md` (IDs `<ch>-X<n>`, run its three reviewers as
+   separate invocations if it can, otherwise state that mutual blindness is not
+   guaranteed); `academic-paper-reviewer` in `methodology focus` mode -> `it1-panel.md`
+   (IDs `<ch>-P<n>`). They run once, in iteration 1, and again only in the final
+   re-review of a chapter that was substantially rewritten. They never edit the book.
+2. **Verdict.** `quant-advice` reads the chapter, the three reports, the two external
+   reports and `THREAD.md` (it must rule on every X and P ID: upheld -> a D/M ID of its
+   own, or dismissed with the reason, e.g. generic criterion that does not apply to a
+   book chapter) ->
    `it<k>-verdict.md`. Update the iteration count in STATUS.md after every verdict.
    APPROVED with no open R, B or H-severity C finding -> go to 5.
 3. **Fix content, then code (sequential, same file).** `quant-writer` addresses every
@@ -128,6 +153,7 @@ on your own.
 - `quant-advice` judges contested IDs; you never close an ID yourself.
 - A cross-chapter finding always has an owner: this chapter, an earlier chapter fixed
   now, or an `Owed` line naming a later one.
+- X and P findings are never fixed or closed directly; only `quant-advice` rules on them.
 - Never two writing agents on the same file at once (steps 3 and 5 are sequential).
 - Cached external data (`mating_*`, `sparse_*`) is never re-labelled reproducible.
 - `devtools::install()` before rendering whenever `R/` changed, or the render runs
