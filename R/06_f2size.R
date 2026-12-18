@@ -1,11 +1,11 @@
-# Sizing a segregating population from a wide biparental cross, F1 -> F4.
+# Sizing a segregating population from a biparental cross, F1 -> F4.
 #
 # The simulated space is ANCESTRY, not alleles: each genome position is coded
-# 0 (from parent P1) or 1 (from parent P2). For a wide biparental cross between
-# two divergent heterotic groups this is the right abstraction -- essentially
-# every locus polymorphic between the parents is biallelic, so ancestry is a
-# sufficient statistic. "Allele frequency" here always means "frequency of P1
-# ancestry".
+# 0 (from parent P1) or 1 (from parent P2). The simulator labels ancestry only
+# and carries no heterotic-group identity. Ancestry is a sufficient statistic
+# when the parents are fixed for different alleles at every locus (each locus
+# biallelic), as for a cross between divergent inbred lines. "Allele frequency"
+# here always means "frequency of P1 ancestry".
 #
 # Assumptions, and their limits, are documented on each function. The two that
 # most often surprise people:
@@ -16,17 +16,22 @@
 #     heterozygosity, which is what f1_sizing() addresses.
 #   * Recombination follows Haldane with no interference. Real maize shows
 #     positive crossover interference (Falque et al. 2009), so the simulated
-#     block-length distribution has a longer tail than reality. Mean block
-#     lengths and allele frequencies are unaffected.
+#     block-length distribution may have a longer tail than reality. The map
+#     length fixes the expected number of crossovers per meiosis, so the
+#     expected junction count is unaffected; the joint distribution of
+#     crossovers (double events inside one marker interval, the extent of the
+#     region dragged around a distorter) is not, and its size was not measured.
 
 # --- 1. Default configuration --------------------------------------------------
 
-#' Composite maize map: chromosome lengths in cM
+#' Maize-like map: chromosome lengths in cM
 #'
-#' Approximate lengths from a classical composite maize map, about 1670 cM in
-#' total. Do **not** substitute IBM-type lengths (from intermated RILs): those
-#' are expanded by intermating (close to four-fold in Lee et al. 2002) and will
-#' make every sizing answer wrong.
+#' Ten round chromosome lengths, 1670 cM in total, of the order of a maize
+#' linkage map of non-intermated populations. They are model inputs: no
+#' published map is named or reproduced. Do **not** substitute IBM-type lengths
+#' (from intermated RILs): intermating expands the map (Lee et al. 2002; the
+#' factor depends on the baseline) and would overstate the recombination that
+#' the sized population undergoes.
 #'
 #' @format A numeric vector of 10 chromosome lengths in cM.
 #' @export
@@ -169,9 +174,11 @@ meiosis <- function(H1, H2, r) {
 
 #' Meiosis with gametophytic selection
 #'
-#' Rejection sampling on the **whole gamete**, so it is exact rather than an
-#' approximation -- and the region linked to the distorter is dragged along,
-#' which is exactly the phenomenon of interest.
+#' Rejection sampling on the **whole gamete**, so it is exact up to the
+#' fallback below -- and the region linked to the distorter is dragged along,
+#' which is exactly the phenomenon of interest. After `max_try` rejections the
+#' remaining gametes are drawn without selection; how often that happens was
+#' not measured.
 #'
 #' @param H1,H2 `m x n` haplotype matrices.
 #' @param map A map from [build_map].
@@ -228,7 +235,8 @@ zyg_fitness <- function(Gf, Gm, dist) {
 #' @param mo,fa Integer vectors of column indices. `mo == fa` is selfing.
 #' @param map A map from [build_map].
 #' @param dist Distortion specification from [make_distortion].
-#' @param max_try Rejection attempts before accepting without zygotic selection.
+#' @param max_try Rejection attempts before accepting without zygotic selection
+#'   (the same unmeasured fallback as in [meiosis_sel]).
 #' @return A new population.
 #' @export
 cross_indices <- function(pop, mo, fa, map, dist, max_try = 60) {
@@ -336,8 +344,11 @@ bulk_weights <- function(pop, beta) {
 
 #' Run one breeding scheme from F1 to F4
 #'
-#' Schemes: `"ssd"` (single seed descent, the neutral reference -- no selection,
-#' no drift beyond the meiotic), `"ssd_attr"` (SSD with per-generation
+#' Schemes: `"ssd"` (single seed descent, the reference scheme -- no selection
+#' by the breeder; its loss of diversity is the drift of sampling `N` plants,
+#' E[D] = 1 - (1 - H)/N without distortion, and it runs with whatever
+#' distorters `dist` carries, so "reference" does not mean distortion-free),
+#' `"ssd_attr"` (SSD with per-generation
 #' attrition), `"bulk"` (natural selection on whole-genome ancestry), and
 #' `"syn1"` / `"syn2"` (one or two random-intercrossing cycles before selfing).
 #'
@@ -438,7 +449,9 @@ skew_fraction <- function(p, thr = 0.15) mean(abs(p - 0.5) > thr)
 #' Minimum minor ancestry frequency across the genome
 #'
 #' How close the panel came to losing a region entirely. The key metric at small
-#' `N`, and it saturates earlier than diversity retained.
+#' `N`. It is a minimum over the genome, so it is the noisiest of the metrics;
+#' where it levels off in `N` is a property of the grid used, not a fixed size
+#' (see the population-sizing chapter).
 #'
 #' @param p Ancestry frequencies from [panel_freq].
 #' @return A scalar.
@@ -464,9 +477,11 @@ n_equivalent <- function(D, H = 0.125) (1 - H) / pmax(1 - D, 1e-9)
 
 #' Lengths of parental ancestry blocks
 #'
-#' Block length depends only on the number of meioses, not on `N`. The
-#' instrument against linkage drag is therefore an intercrossing cycle, not more
-#' field area.
+#' Mean block length is set by the number of meioses a haplotype has passed
+#' through and changes little with `N` in the cached grid: no selection acts on
+#' junction count, so a flat slope in `N` is expected and is not evidence about
+#' linkage drag (the donor segment kept around a selected target), which this
+#' function does not measure.
 #'
 #' @param pop A population.
 #' @param map A map from [build_map].
@@ -541,8 +556,9 @@ expected_junctions <- function(scheme, map) {
 #' Probability of recovering a multilocus P2 homozygote
 #'
 #' Probability that at least one line in the panel is homozygous for P2 ancestry
-#' at `k` loci, one per chromosome. This is the objective that keeps gaining
-#' from larger `N` long after diversity retained has saturated.
+#' at `k` loci, one per chromosome. The plants needed grow geometrically with `k`
+#' (closed form `log(0.05) / log(1 - ((1 - H) / 2)^k)` without distortion;
+#' the smallest integer `N` reaching 0.95 is its ceiling).
 #'
 #' @param pop A population.
 #' @param map A map from [build_map].
@@ -594,14 +610,14 @@ multilocus_recovery <- function(pop, map, k, n_draw = 300) {
 #' enumeration of the parental genotype classes), which is not "half of" the
 #' alleles lost: it carries the `(1 - h_res)` factor and the both-heterozygous
 #' term. At the defaults it is 0.928 at `n = 9` against 0.977 for the
-#' half-of-alleles-lost approximation. Column names are kept for the callers.
+#' half-of-alleles-lost approximation.
 #'
 #' @param n_F1 Numbers of F1 plants to evaluate.
 #' @param h_res Fraction of loci still segregating in each parent.
 #' @param n_loci_eff Effective number of independent loci.
 #' @return A data frame with `n_F1`; `p_loss_per_locus`, the probability that
 #'   a segregating (parent, locus) pair loses one of its two alleles; and
-#'   `expected_loci_lost`, the expected number of parental alleles lost (one
+#'   `expected_alleles_lost`, the expected number of parental alleles lost (one
 #'   per (parent, locus) pair that loses an allele), not the number of loci
 #'   made monomorphic.
 #' @export
@@ -609,7 +625,7 @@ f1_sizing <- function(n_F1 = 1:30, h_res = 0.05, n_loci_eff = 5000) {
   data.frame(
     n_F1 = n_F1,
     p_loss_per_locus = 2 * 0.5^n_F1,
-    expected_loci_lost = 2 * h_res * n_loci_eff * 2 * 0.5^n_F1  # parental alleles lost, both parents
+    expected_alleles_lost = 2 * h_res * n_loci_eff * 2 * 0.5^n_F1  # parental alleles lost, both parents
   )
 }
 

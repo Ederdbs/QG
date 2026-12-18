@@ -8,7 +8,7 @@ description: >
   layout. Applies mechanical formatting fixes directly; reports anything that would
   change content to quant-writer. Does not judge the science.
 tools: Read, Grep, Glob, Bash, Edit
-model: opus
+model: claude-sonnet-5-5
 effort: high
 ---
 

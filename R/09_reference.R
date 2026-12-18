@@ -285,3 +285,50 @@ ref_sparse_blup <- function(pheno, nF, nM, nLoc, vc, Af = diag(nF), Am = diag(nM
   K <- sparse_target_map(nF, nM, nLoc, d$pix)
   list(blup = drop(K %*% u), pev = diag(K %*% PEVu %*% t(K)))
 }
+
+#' Literal GLS BLUP of the GCA in a sparse factorial
+#'
+#' The oracle of [fit_gca] with `method = "blup"`. Cross means have covariance
+#' `V = Z G Z' + diag(s2S + s2e / reps)` with `G = diag(s2A, s2B)`; the mean is
+#' the GLS estimate `mu = (1' V^-1 1)^-1 1' V^-1 y` and `g = G Z' V^-1 (y - mu)`.
+#' No mixed-model equations, no penalised normal equations.
+#'
+#' @inheritParams fit_gca
+#' @return A list with `gA` and `gB`, as in [fit_gca].
+#' @export
+ref_fit_gca_blup <- function(plan, nA, nB, s2A, s2B, s2S, s2e) {
+  r <- if (is.null(plan$reps)) rep(1, nrow(plan)) else plan$reps
+  Z <- gca_matrix(plan, nA, nB)[, -1, drop = FALSE]
+  G <- diag(c(rep(s2A, nA), rep(s2B, nB)))
+  V <- Z %*% G %*% t(Z) + diag(s2S + s2e / r)
+  Vi <- solve(V)
+  one <- rep(1, nrow(plan))
+  mu <- drop(crossprod(one, Vi %*% plan$y) / crossprod(one, Vi %*% one))
+  g <- drop(G %*% t(Z) %*% Vi %*% (plan$y - mu))
+  list(gA = g[seq_len(nA)], gB = g[nA + seq_len(nB)])
+}
+
+#' Literal connected components of a crossing plan
+#'
+#' The oracle of [design_components]: label propagation over the bipartite
+#' adjacency matrix until nothing changes. Lines in no cross are `NA`. Labels
+#' are arbitrary; compare partitions, not label values.
+#'
+#' @param plan Crossing plan, `parent1` (pool A) and `parent2` (pool B).
+#' @param nA,nB Lines per pool.
+#' @return Integer labels of length `nA + nB`.
+#' @export
+ref_design_components <- function(plan, nA, nB) {
+  n <- nA + nB
+  adj <- matrix(FALSE, n, n)
+  adj[cbind(plan$parent1, nA + plan$parent2)] <- TRUE
+  adj <- adj | t(adj)
+  lab <- seq_len(n)
+  repeat {
+    new <- vapply(seq_len(n), function(i) min(lab[i], lab[adj[i, ]]), numeric(1))
+    if (identical(new, lab)) break
+    lab <- new
+  }
+  lab[rowSums(adj) == 0] <- NA
+  as.integer(factor(lab))
+}

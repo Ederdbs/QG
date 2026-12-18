@@ -19,7 +19,9 @@ meiosis_sel(H1, H2, map, dist, max_try = 60)
 An `m x n` matrix of gametes.
 }
 \description{
-Rejection sampling on the **whole gamete**, so it is exact rather than an
-approximation -- and the region linked to the distorter is dragged along,
-which is exactly the phenomenon of interest.
+Rejection sampling on the **whole gamete**, so it is exact up to the
+fallback below -- and the region linked to the distorter is dragged along,
+which is exactly the phenomenon of interest. After `max_try` rejections the
+remaining gametes are drawn without selection; how often that happens was
+not measured.
 }

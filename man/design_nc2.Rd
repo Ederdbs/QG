@@ -17,6 +17,7 @@ A data.frame with integer columns `parent1` (pool A) and `parent2`
 }
 \description{
 `s = min(nA %/% a, nB %/% b)` complete `a x b` factorials on disjoint sets of
-lines (Comstock and Robinson 1948). Deliberately disconnected: GCA contrasts
-between sets are not estimable, which is the point of including it.
+lines (attributed to Comstock and Robinson 1948; original not verified
+here). Deliberately disconnected: GCA contrasts between sets are not
+estimable, which is the point of including it.
 }

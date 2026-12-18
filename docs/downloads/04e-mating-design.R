@@ -93,11 +93,22 @@ s2e <- (vc$A + vc$B + vc$S) * (1 - 0.3) / 0.3
 s2g <- (vc$A + vc$B) / 2          # GCA variance used by the closed forms
 ratio_ref <- vc$S / s2g           # reference SCA:GCA ratio of the cached run
 n   <- 200
+f2  <- function(x) sprintf("%.2f", x)     # fixed two decimals (fmt() drops trailing zeros)
 # Best tester against best sparse factorial at each budget (printed in @tbl-mating-h2h).
 sparse_fam <- c("sparse_circulant", "sparse_random")
+# Design-budget cells per model, and the tester and sparse cells among them (caption of
+# @tbl-mating-h2h): some designs do not fit the 1,000-plot field.
+cells_all <- table(bl$budget_plots)
+cells_t   <- table(subset(bl, family == "tester")$budget_plots)
+cells_s   <- table(subset(bl, family %in% sparse_fam)$budget_plots)
+stopifnot(identical(as.integer(cells_all), c(19L, 24L, 24L)),
+          identical(as.integer(cells_t), c(2L, 4L, 4L)),
+          identical(as.integer(cells_s), c(6L, 8L, 8L)))
 h2h <- do.call(rbind, lapply(split(bl, bl$budget_plots), function(d) {
   t <- subset(d, family == "tester");       t <- t[which.max(t$acc_gca_all), ]
   s <- subset(d, family %in% sparse_fam);   s <- s[which.max(s$acc_gca_all), ]
+  # the two winning arms field the same number of plots, the budget
+  stopifnot(t$n_plots == d$budget_plots[1], s$n_plots == d$budget_plots[1])
   data.frame(plots = d$budget_plots[1],
              best_tester = t$scenario, tester_hybrids = round(t$n_crosses),
              tester_acc = t$acc_gca_all,
@@ -119,6 +130,28 @@ core_ls <- subset(core, budget_plots == 2000 & method == "ls")
 lsz$acc_core <- core_ls$acc_mean[match(lsz$scenario, core_ls$scenario)]
 ls_t_core <- core_ls$acc_mean[core_ls$scenario == ls_t$scenario]
 lz <- function(s) lsz[lsz$scenario == s, ]
+# The in-repo core sweep (circulant layouts built with span = n - 1, @sec-mating-reproduce)
+# also puts these three designs above the in-repo best tester.
+stopifnot(all(lsz$acc_core[lsz$scenario %in% c("random sparse c=10", "NC II 10x10 sets",
+                                               "circulant c=10")] > ls_t_core))
+# Fifty-line designs at 2,000 plots: accuracy over the crossed lines (acc_gca_mean) and
+# over all 200 candidates per pool (acc_gca_all), phenotypic and genomic.
+g50 <- subset(sm, budget_plots == 2000 & grepl("^50 lines", scenario) & model %in% c("BLUP", "GBLUP"))
+g50 <- reshape(g50[, c("scenario", "model", "acc_gca_mean", "acc_gca_all", "se_acc_gca_all")],
+               idvar = "scenario", timevar = "model", direction = "wide")
+g50 <- g50[order(g50$scenario), ]
+g50$d_all    <- g50$acc_gca_all.GBLUP - g50$acc_gca_all.BLUP
+g50$z_all    <- g50$d_all / sqrt(g50$se_acc_gca_all.GBLUP^2 + g50$se_acc_gca_all.BLUP^2)
+g50$d_tested <- g50$acc_gca_mean.GBLUP - g50$acc_gca_mean.BLUP
+g50$ratio    <- g50$acc_gca_all.BLUP / g50$acc_gca_mean.BLUP
+g50$cd       <- grepl("cdmean", g50$scenario)
+rownames(g50) <- NULL
+stopifnot(all(g50$d_all[g50$cd] > 0), all(g50$d_all[!g50$cd] < 0))
+# Hybrid-level accuracy (T2) of phenotypic BLUP, all-200-line designs, 2,000 plots.
+t2_blup <- range(bl$acc_T2[bl$budget_plots == 2000 & bl$n_linesA_tested == 200])
+# Genomic hybrid-level T0 accuracy, designs with at most 100 lines per pool, 2,000 plots.
+t0_rng <- range(sm$acc_T0[sm$model == "GBLUP" & sm$budget_plots == 2000 &
+                          sm$n_linesA_tested <= 100], na.rm = TRUE)
 
 #' 
 #' The selection problems of the Optimisation part (@sec-ocs, @sec-combinatorial,
@@ -133,7 +166,12 @@ lz <- function(s) lsz[lsz$scenario == s, ]
 #' to fit. None of them chooses the crossing plan. This chapter does, and it
 #' therefore removes the assumption, made by the Optimisation part, that the
 #' values of the whole factorial are known: what that part receives after a sparse
-#' plan is a prediction, and this chapter measures how good it is.
+#' plan is a prediction. What this chapter measures is how well the general combining
+#' ability (GCA) of *lines* is recovered from a sparse plan, a correlation over lines
+#' and not the accuracy of the hybrid values that part consumes; the hybrid-level
+#' accuracies of the cached run (T2, T1, T0) are reported where they are used
+#' (@sec-mating-genomic, @sec-mating-connects) and are not analysed as a design
+#' criterion.
 #' 
 #' The list comes from a crossing plan, and the crossing plan is the most constrained
 #' decision a hybrid programme makes. Two pools of 200 candidate lines each define
@@ -144,45 +182,62 @@ lz <- function(s) lsz[lsz$scenario == s, ]
 #' treats the choice of sample as the design problem it is, and defends three
 #' results:
 #' 
-#' 1. **At equal field size, a connected sparse factorial among the candidates
-#'    estimates general combining ability better than a tester design**, at every
-#'    budget studied, by `r fmt(min(h2h$difference), 3)` to
-#'    `r fmt(max(h2h$difference), 3)` correlation points.
+#' 1. **At equal plots, a connected sparse factorial among the candidates estimates
+#'    general combining ability better than the tester designs swept here**, at each
+#'    of the three budgets, by `r fmt(min(h2h$difference), 3)` to
+#'    `r fmt(max(h2h$difference), 3)` correlation points (best arm against best
+#'    arm, both fielding the budget; @tbl-mating-h2h). The tester arm has
+#'    $k \le 4$ testers per pool, built reciprocally, $k(n_A + n_B) - k^2$ crosses, so
+#'    that a tester cross informs one candidate and a sparse cross two; at 1,000
+#'    plots only $k = 1, 2$ fit the field.
 #' 2. **The analysis matters most for the sparsest designs.** Analysed by least
 #'    squares, the sparsest factorials are the worst designs in the study; analysed
-#'    by BLUP, they climb out of the bottom, $c = 3$ into the top third and $c = 2$ to
+#'    by best linear unbiased prediction (BLUP), they climb out of the bottom, $c = 3$ into the top third and $c = 2$ to
 #'    mid-table (at 2,000 plots, circulant $c = 3$ moves from rank
 #'    `r rk("LS", "circulant c=3")` to rank `r rk("BLUP", "circulant c=3")` of
 #'    `r sum(sm$model == "BLUP" & sm$budget_plots == 2000)` designs, $c = 2$ from
 #'    `r rk("LS", "circulant c=2")` to `r rk("BLUP", "circulant c=2")`). The cost of
 #'    least squares is not general: under least squares at 2,000 plots, random sparse
-#'    $c = 10$, NC II and circulant $c = 10$ still exceed the best tester
+#'    $c = 10$, North Carolina Design II (NC II) and circulant $c = 10$ still exceed the best tester
 #'    (`r ls_t$scenario`) in the cached sweep, by
 #'    `r fmt(lz("circulant c=10")$difference, 3)` to
-#'    `r fmt(lz("random sparse c=10")$difference, 3)` correlation points; the
-#'    in-repo sweep reproduces this for random $c = 10$ and NC II but not for
-#'    circulant $c = 10$ (@tbl-mating-ls-vs-tester, @sec-mating-reproduce).
-#' 3. **Genomic kernels did not raise GCA accuracy for lines that were crossed; they
-#'    exceeded phenotypic BLUP only in two designs that field a quarter of the
-#'    candidates.** Where every candidate is in the field, genomic kernels did not
-#'    raise GCA accuracy. They exceeded phenotypic BLUP in two designs that field only
-#'    a quarter of the candidates, chosen by CDmean -- one cached run, three distinct
-#'    cells, one of them below this chapter's own threshold -- and in those the genomic
-#'    accuracy was not distinguished from that of randomly chosen lines, while the
-#'    phenotypic arm fell (@sec-mating-genomic). The *interpretation*, not a result,
-#'    is that the value of genomic information lies in predicting lines that were
-#'    never crossed, for which the phenotypic model gives no prediction at all; the
-#'    sweep does not quantify a gain for them, only the hybrid-level accuracy of
-#'    untested-parent hybrids (T0), reported in @sec-mating-genomic.
+#'    `r fmt(lz("random sparse c=10")$difference, 3)` correlation points, and the
+#'    in-repo sweep reproduces this for the three designs, with the circulant
+#'    layout built from the external study's offsets (@tbl-mating-ls-vs-tester,
+#'    @sec-mating-reproduce).
+#' 3. **Genomic kernels raised GCA accuracy over phenotypic BLUP in two designs and
+#'    in no other; in those two the point estimates favour a lower phenotypic
+#'    figure over a higher genomic one, and a genomic contribution of the size of the rise is
+#'    not excluded.** Where every
+#'    candidate is in the field they did not raise it. They exceeded phenotypic BLUP
+#'    only in two designs that field a quarter of the candidates, chosen by the mean
+#'    coefficient of determination (CDmean), at
+#'    z = `r paste(fmt(sort(g50$z_all[g50$cd], decreasing = TRUE), 1), collapse = " and ")` (above this
+#'    chapter's threshold of 3); the other cells of the same two designs at the other
+#'    budgets are the same data or fall below the threshold (@sec-mating-genomic), all from
+#'    one cached run. In those two designs the genomic accuracy was not distinguished from that of
+#'    randomly chosen lines (a difference of the size of the rise is not excluded), while the
+#'    all-lines phenotypic accuracy was lower (@sec-mating-genomic).
+#'    The estimand scores all 200 candidates per pool, the 150 never crossed
+#'    included, and a phenotypic model has no data on those lines; genomic minus
+#'    phenotypic accuracy in these designs is therefore the sweep's GCA-level
+#'    measure of what genomic prediction adds for lines never crossed, and it is
+#'    `r sprintf("%+.3f", min(g50$d_all))` to `r sprintf("%+.3f", max(g50$d_all))`
+#'    correlation points, of opposite sign for CDmean and random line sets. The
+#'    *interpretation* that the value of genomic information lies in predicting lines
+#'    that were never crossed is not supported at the GCA level by this sweep; at the
+#'    hybrid level the file holds only a genomic T0 accuracy, `r f2(t0_rng[1])` to `r f2(t0_rng[2])`,
+#'    which has no phenotypic counterpart.
 #' 
 #' **One word, three objects.** In the Optimisation part a hybrid *is* a cross
 #' between a pool-A and a pool-B line, and selection acts on its predicted value.
 #' In this chapter, unqualified, a **cross** is a filled cell of the design: an
 #' $A \times B$ single cross that is made and planted to be tested; the cells not
-#' in the design are *untested hybrids*, which can only be predicted. A third
+#' in the design are *untested hybrids*, which can only be predicted (the T2, T1, T0
+#' hierarchy of @sec-mating-genomic splits them by how many of their parents were crossed). A third
 #' object, the **within-pool cross** made to produce the next generation of lines
-#' (stage S2 of @tbl-hp-stages), is the subject of the literature reviewed in
-#' @sec-mating-genomic and is not designed here.
+#' (stage S2 of @tbl-hp-stages), is reviewed in one paragraph of @sec-mating-genomic
+#' and is neither designed nor implemented in this book.
 #' 
 #' The running example throughout is one simulated maize programme: two heterotic
 #' pools, 200 doubled-haploid candidates per pool, a field of 1,000 to 3,000 hybrid
@@ -197,18 +252,25 @@ lz <- function(s) lsz[lsz$scenario == s, ]
 #' design generators, the connectivity diagnostic, least-squares and BLUP
 #' estimators with known variance components, and the cost model. **Cached
 #' external** results come from a separate study (`sparsex`) that founded the pools
-#' in AlphaSimR, estimated variance components by REML, fitted genomic kernels and
-#' swept 24 designs x 3 plot budgets x 30 replicates x 3 models. That study is not
-#' in this repository and **its results are not reproducible from it**: three data
-#' files, `book/data/mating_scenarios_summary.csv`,
+#' in AlphaSimR, estimated variance components by restricted maximum likelihood (REML), fitted genomic kernels and
+#' swept 24 designs at 3 plot budgets (`r sum(cells_all)` design-budget cells per
+#' model, because some designs do not fit the 1,000-plot field), 30 replicates and 3
+#' models. That study is not in this repository and **its results are not reproducible
+#' from it**: three data files, `book/data/mating_scenarios_summary.csv`,
 #' `mating_optimizer_frontier.csv` and `mating_validation.csv`, and five figures,
 #' `book/figs/mating_*.png`. The repository does not record which engine drew the
-#' founders; if it was `AlphaSimR::runMacs()`, that engine is not seeded by
-#' `set.seed()` and would not regenerate them bit for bit. **Cached in-repo**:
+#' founders; the study's own scripts, which are not in the repository either, call
+#' `AlphaSimR::runMacs()`, an engine that `set.seed()` does not seed, so the founders
+#' would not regenerate bit for bit. **Cached in-repo**:
 #' `book/data/mating_core_sweep.csv`, the phenotypic core of the same sweep, is
-#' regenerated by `Rscript book/scripts/regenerate.R mating` (the regenerated file
-#' reproduced the tracked file byte for byte when it was last checked, November 2026); the two
-#' sweeps are compared in @sec-mating-reproduce. (`mating_core_findings.csv` is a
+#' regenerated by `Rscript book/scripts/regenerate.R mating`. `book/data/mating_offsets_seeds.csv`
+#' (the paired offsets design of @tbl-mating-offsets under 13 seeds) is also produced in-repo, by
+#' `Rscript book/scripts/regenerate.R mating_offsets`, which is opt-in (by name only, about 8 min);
+#' it is not part of the `sparsex` study and the chapter reads it without re-running it. The core sweep was regenerated in
+#' December 2026 after the circulant offsets were aligned with the external study's
+#' (@sec-mating-reproduce); in that run the 16 circulant rows at $c = 3, 5, 10$
+#' changed and every other row was equal to the previous version of the file in
+#' `acc_mean` and `n_crosses`. The two sweeps are compared in @sec-mating-reproduce. (`mating_core_findings.csv` is a
 #' literature extraction that no chapter reads.)
 #' :::
 #' 
@@ -241,7 +303,7 @@ lz <- function(s) lsz[lsz$scenario == s, ]
 #' for its plots.
 #' 
 #' The three canonical samples drawn over the same grid make the difference visible
-#' before any statistics. The plans below are produced by the package's generators,
+#' before any statistics (@fig-mating-grids). The plans below are produced by the package's generators,
 #' at 40 x 40 so that individual cells can be seen:
 #' 
 ## -----------------------------------------------------------------------------
@@ -250,10 +312,10 @@ lz <- function(s) lsz[lsz$scenario == s, ]
 #| fig-width: 9
 #| fig-height: 3.4
 #| fig-cap: "Three samples of the same 40 x 40 factorial, drawn by the package's own generators. Rows are pool-A lines, columns pool-B lines, a filled cell is a cross that goes to the field. Left: two testers per pool (156 crosses). Centre: a circulant sparse factorial with four crosses per line (160 crosses). Right: North Carolina Design II as four disconnected 10 x 10 blocks (400 crosses)."
-#| fig-alt: "Three samples of the same 40 x 40 factorial, drawn by the package's own generators"
+#| fig-alt: "Three 40 by 40 grids, rows pool-A lines and columns pool-B lines, filled cells in blue: two full rows and two full columns for the tester design, thin diagonals for the circulant design, four disjoint square blocks for North Carolina Design II."
 set.seed(3)
 grids <- list("Tester, k = 2"     = design_tester(40, 40, k = 2),
-              "Circulant, c = 4"  = design_circulant(40, 40, c = 4),
+              "Circulant, c = 4"  = design_circulant(40, 40, c = 4, span = 39),
               "NC II, 10 x 10 sets" = design_nc2(40, 40, 10, 10))
 op <- par(mfrow = c(1, 3), mar = c(1, 1, 2.2, 1))
 for (nm in names(grids)) {
@@ -286,17 +348,19 @@ par(op)
 #' factorial between two sets of parents separates the components of variance, are
 #' attributed to @comstock1948; that attribution, and the assignment of Design II
 #' to this paper rather than to a later publication, was not verified
-#' for this book. Reciprocal recurrent selection, the scheme that uses both
-#' combining abilities, is the subject of @comstock1949, cited here for its title
-#' and existence only.
+#' for this book. @comstock1949 is cited for its title ("A breeding procedure designed to make
+#' maximum use of both general and specific combining ability") and its existence only:
+#' its content was not read for this book, and neither an attribution of reciprocal
+#' recurrent selection to it nor any figure in it is used.
 #' 
 #' ### The model
 #' 
-#' At the level of a cross mean the model is @eq-hp-gca-sca,
+#' At the level of a cross mean the model is @eq-hp-gca-sca, restated here with
+#' the plot-level symbols this chapter needs,
 #' $\bar y_{ij} = \mu + g^A_i + g^B_j + s_{ij} + \bar e_{ij}$, with $\bar y_{ij}$
 #' the mean of cross $i \times j$ over its $r_{ij}$ plots, $\mu$ the mean of the
 #' reference set of crosses, $g^A_i$, $g^B_j$ the GCA of the pool-A and pool-B parent,
-#' $s_{ij}$ the SCA of the pair and $\bar e_{ij}$ the plot error of the mean. This
+#' $s_{ij}$ the specific combining ability (SCA) of the pair and $\bar e_{ij}$ the plot error of the mean. This
 #' chapter adds the error variance,
 #' 
 #' $$\mathrm{Var}(\bar e_{ij}) = \sigma^2_e / r_{ij},$$ {#eq-mating-error}
@@ -306,7 +370,7 @@ par(op)
 #' variances are $\sigma^2_{gA}$ and $\sigma^2_{gB}$, over the candidate lines of
 #' each pool (`vc$A`, `vc$B`), and $\sigma^2_s$, that of $s_{ij}$ (`vc$S`; written
 #' $\sigma^2_{SCA}$ in @sec-heterosis, where it is a closed form for the heterosis
-#' part). Where one GCA variance is needed, as in every closed form below, it is
+#' part). Where one GCA variance is needed, as in every closed form of @tbl-mating-quantities, it is
 #' $\sigma^2_g = (\sigma^2_{gA} + \sigma^2_{gB})/2$, the mean of the two pools.
 #' $n_A$ and $n_B$ are the candidate lines per pool, and $n_A'$, $n_B'$ those that
 #' receive at least one cross. In @sec-sparse and @sec-joint the pool-A line is the
@@ -330,9 +394,12 @@ par(op)
 #'   \qquad \delta u_{ik} = u_{ik} - \bar u_k,$$ {#eq-mating-gca}
 #' 
 #' with $u_{ik}, v_{jk} \in \{0, 1\}$ the genotype of inbred pool-A line $i$ and pool-B
-#' line $j$ at locus $k$, and $\bar u_k$, $\bar v_k$ their means **over the candidate
-#' lines of the factorial**, not over the pool (the two converge as the number of lines
-#' grows; the identity below holds for the former only). Genotypic value is
+#' line $j$ at locus $k$, for a trait that is additive plus dominance with **no epistasis**
+#' between loci (a coupling term between two loci would make the GCA depend on the
+#' partners; @sec-hp-cycle), and $\bar u_k$, $\bar v_k$ their means **over the candidate
+#' lines of the factorial**, not over the pool: $\bar v_k$ equals the pool-B frequency
+#' $p_{Bk}$ only when the pool-B lines of the factorial are the whole pool (the two
+#' converge as the number of lines grows; the identity below holds for the former only). Genotypic value is
 #' $a_k(u + v - 1) + d_k(u + v - 2uv)$ per locus, so the row effect of the product term
 #' $-2d_k u_{ik}v_{jk}$ is $-2d_k\,\delta u_{ik}\bar v_k$ and the rest is linear. The structure --
 #' an average effect of substitution against the other population -- is that of
@@ -340,12 +407,13 @@ par(op)
 #' taken from that paper. The additive part adds a term and changes nothing else,
 #' which is quick to confirm: the row effects of a complete factorial of genotypic
 #' values equal `cU %*% a` plus the `gca_A` of `heterosis_gca_sca()`, with no second
-#' implementation. The same chunk shows what the identity does not cover: with the
-#' frequencies of the *pool* that generated the lines in place of $\bar u_k$,
-#' $\bar v_k$, the two sides differ.
+#' implementation. The same chunk (@tbl-mating-gca-identity) shows what the identity does
+#' not cover: with the frequencies of the *pool* that generated the lines in place of
+#' $\bar u_k$, $\bar v_k$, the two sides differ.
 #' 
 ## -----------------------------------------------------------------------------
-#| label: mating-gca-identity
+#| label: tbl-mating-gca-identity
+#| tbl-cap: "Maximum absolute difference between the row effects of a complete 30 x 25 factorial of genotypic values and (i) the additive term plus `gca_A` of `heterosis_gca_sca()`, (ii) @eq-mating-gca with the candidate-set frequencies, (iii) @eq-mating-gca with the frequencies of the pool that generated the lines; and the standard deviation of the row effects, for scale. 300 loci, inbred lines, seed 7."
 set.seed(7)
 m  <- 300
 pA <- runif(m, 0.1, 0.9); pB <- runif(m, 0.1, 0.9)
@@ -361,13 +429,15 @@ row_eff <- rowMeans(G) - mean(G)
 # @eq-mating-gca with candidate-set frequencies, and with the pool frequencies
 gca_cand <- drop(sweep(U, 2, colMeans(U)) %*% (a + d * (1 - 2 * colMeans(V))))
 gca_pool <- drop(sweep(U, 2, pA) %*% (a + d * (1 - 2 * pB)))
-c(max_abs_diff_heterosis_gca_sca = max(abs(row_eff - gcaA_formula)),
-  max_abs_diff_candidate_freq    = max(abs(row_eff - gca_cand)),
-  max_abs_diff_pool_freq         = max(abs(row_eff - gca_pool)),
-  sd_row_effect                  = sd(row_eff))
+id_tab <- c(max_abs_diff_heterosis_gca_sca = max(abs(row_eff - gcaA_formula)),
+            max_abs_diff_candidate_freq    = max(abs(row_eff - gca_cand)),
+            max_abs_diff_pool_freq         = max(abs(row_eff - gca_pool)),
+            sd_row_effect                  = sd(row_eff))
 stopifnot(max(abs(row_eff - gcaA_formula)) < 1e-10,
           max(abs(row_eff - gca_cand)) < 1e-10,
           max(abs(row_eff - gca_pool)) > 1e-3)
+data.frame(quantity = names(id_tab), value = formatC(id_tab, format = "g", digits = 3),
+           row.names = NULL)
 
 #' 
 #' Result. The row effects of the complete factorial equal @eq-mating-gca with the
@@ -380,18 +450,38 @@ stopifnot(max(abs(row_eff - gcaA_formula)) < 1e-10,
 #' breeder would estimate by growing every hybrid of the candidate lines without
 #' error -- and every accuracy reported is meant as a correlation with it, over **all**
 #' candidates of a pool, crossed or not (for the cached sweep this is the estimand as the
-#' study describes it; the repository holds only the realised factorial variances of check V2). The population GCA, at pool frequencies,
-#' is a different object, which the finite panel approximates; this chapter does not
-#' use it.
+#' study describes it; the repository holds only the realised factorial variances of check V2).
+#' A candidate that no cross reached has no phenotypic data: its BLUP is the prior mean,
+#' zero, and `fit_gca()` also returns zero for it under least squares (asserted below),
+#' so an all-lines correlation falls as the share of lines never crossed rises. How the
+#' cached scorer treated such lines is not recorded in the cached files; the cached
+#' accuracies are consistent with the same convention (@sec-mating-genomic). The
+#' population GCA, at pool frequencies, is a different object, which the finite panel
+#' approximates; this chapter does not use it.
+#' 
+## -----------------------------------------------------------------------------
+#| label: mating-uncrossed-zero
+#| include: false
+set.seed(1)
+tr0 <- simulate_factorial(50, 50, 8, 7, 3)
+p0  <- design_random_sparse(50, 50, 1); p0$reps <- 1
+p0  <- simulate_cross_means(p0, tr0, 20)
+unc <- setdiff(1:50, p0$parent1)
+stopifnot(length(unc) > 0,
+          all(fit_gca(p0, 50, 50, 8, 7, 3, 20, "ls")$gA[unc] == 0),
+          all(fit_gca(p0, 50, 50, 8, 7, 3, 20, "blup")$gA[unc] == 0))
+
 #' 
 #' ### Four quantities that control a design
+#' 
+#' @tbl-mating-quantities lists the four quantities of a two-pool mating design, their closed forms and what controls them.
 #' 
 #' Table: The four quantities of a two-pool mating design, their closed forms and what controls them. Rows 3 and 4 hold for a **tester design** with $k$ testers per pool and $c = k$ crosses per line, every candidate crossed to the same $k$ partners; they are not written for a sparse factorial (see the text and @tbl-mating-formula-sparse). {#tbl-mating-quantities}
 #' 
 #' | Quantity | Closed form | Controlled by |
 #' |---|---|---|
 #' | Rank of the GCA design matrix $[\mathbf 1 \mid Z_A \mid Z_B]$ | $n_A' + n_B' - (\text{connected components})$ | which crosses are made: the bipartite graph |
-#' | Residual df for SCA at cross-mean level | $n_{\text{crosses}} - \text{rank}$ | crosses per line; zero for one tester per pool |
+#' | Residual degrees of freedom (df) for SCA at cross-mean level | $n_{\text{crosses}} - \text{rank}$ | crosses per line; zero for one tester per pool |
 #' | LS sampling error of a GCA estimate, $k$ testers, $c = k$ | $\sigma^2_{s}/k + \sigma^2_e/(k\,r)$ | $k$ buys down both terms, $r$ only the second |
 #' | LS accuracy of a GCA estimate, $k$ testers | $\rho = \sqrt{\sigma^2_g / (\sigma^2_g + \sigma^2_s/k + \sigma^2_e/(k\,r))}$ | the same, as a correlation |
 #' 
@@ -446,7 +536,7 @@ fmt(data.frame(design = fs$scenario, c = fs$x_axis, r = fs$reps_per_cross,
 #' taken at the mean of the two pools' GCA variances.
 #' 
 #' The cached run validated the third and fourth rows against simulation in the
-#' complete 200 x 200 factorial, for $k = 1, 2, 4, 8$ testers and $r = 1, 2$ plots:
+#' complete 200 x 200 factorial, for $k = 1, 2, 3, 4, 8$ testers and $r = 1, 2$ plots (@tbl-mating-v4):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-v4
@@ -466,7 +556,7 @@ fmt(data.frame(design = sub("cor\\(ghat_LS, GCA\\), ", "", v4$quantity),
 #' 
 #' ### Connectivity, in one paragraph {#sec-mating-connectivity}
 #' 
-#' ::: {.callout-important}
+#' ::: {.callout-note}
 #' ## The rank rule
 #' 
 #' A mating design is a bipartite graph: pool-A lines on one side, pool-B lines on
@@ -481,22 +571,22 @@ fmt(data.frame(design = sub("cor\\(ghat_LS, GCA\\), ", "", v4$quantity),
 #' 
 #' `design_diagnostics()` computes both sides of the rule independently -- the
 #' numerical rank by QR, the components by union-find over the graph -- so a
-#' disagreement would be a bug, not a modelling choice:
+#' disagreement would be a bug, not a modelling choice (@tbl-mating-connectivity):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-connectivity
-#| tbl-cap: "Connectivity and estimability of six designs on the 200 x 200 running example. `rank_gca` is the numerical rank of the GCA design matrix; `rank_expected` is the graph prediction; `df_sca` is what is left at cross-mean level to separate SCA from error."
+#| tbl-cap: "Connectivity and estimability of six designs on the 200 x 200 running example. `rank_gca` is the numerical rank of the GCA design matrix; `rank_expected` is the graph prediction; `lines_uncrossed` is the number of candidate lines, over both pools, with no cross; `df_sca` is what is left at cross-mean level to separate SCA from error."
 set.seed(2026)
 plans <- list("tester k=1"        = design_tester(n, n, 1),
               "tester k=2"        = design_tester(n, n, 2),
               "random sparse c=2" = design_random_sparse(n, n, 2),
-              "circulant c=2"     = design_circulant(n, n, 2),
-              "circulant c=5"     = design_circulant(n, n, 5),
+              "circulant c=2"     = design_circulant(n, n, 2, span = n - 1),
+              "circulant c=5"     = design_circulant(n, n, 5, span = n - 1),
               "NC II 10x10 sets"  = design_nc2(n, n, 10, 10))
 diag_tab <- do.call(rbind, lapply(names(plans), function(nm) {
   d <- design_diagnostics(plans[[nm]], n, n)
   data.frame(design = nm, crosses = d$n_crosses,
-             untested = 2 * n - d$lines_A - d$lines_B,
+             lines_uncrossed = 2 * n - d$lines_A - d$lines_B,
              components = d$components, rank_gca = d$rank_gca,
              rank_expected = d$rank_expected, df_sca = d$df_sca)
 }))
@@ -507,7 +597,7 @@ diag_tab
 #' Result. The rank equals the graph prediction in every row. The NC II layout --
 #' twenty disconnected 10 x 10 blocks -- has rank `r diag_tab$rank_gca[6]`, not 399:
 #' twenty components, twenty lost constraints. The random sparse design at two
-#' crosses per line leaves `r diag_tab$untested[3]` candidates with no cross at all
+#' crosses per line leaves `r diag_tab$lines_uncrossed[3]` candidates with no cross at all
 #' and splits the rest into `r diag_tab$components[3]` components; the circulant
 #' design with the same number of crosses is a single component with every line
 #' crossed exactly twice. One tester per pool is connected and has **zero** residual
@@ -516,15 +606,22 @@ diag_tab
 #' 
 #' What "not estimable" means is checked directly. A contrast between two lines of
 #' the same NC II block lies in the row space of the design matrix; a contrast
-#' between lines of different blocks does not:
+#' between lines of different blocks does not (@tbl-mating-estimable):
 #' 
 ## -----------------------------------------------------------------------------
-#| label: mating-estimable
+#| label: tbl-mating-estimable
+#| tbl-cap: "Estimability of a within-block and of a between-block contrast of pool-A lines in the NC II layout of the table above (`design_estimable()`): the norm of the residual of the contrast after projection on the row space of the design matrix, relative to the norm of the contrast (`rel_residual`), and whether it is below the tolerance 1e-8 (`estimable`)."
 nc <- plans[["NC II 10x10 sets"]]
 l_within  <- c(0, 1, -1, rep(0, 2 * n - 2))           # A1 - A2, same block
 l_between <- c(0, 1, rep(0, 9), -1, rep(0, 2 * n - 11)) # A1 - A11, next block
-rbind(within  = unlist(design_estimable(nc, n, n, l_within)),
-      between = unlist(design_estimable(nc, n, n, l_between)))
+est <- list(within  = design_estimable(nc, n, n, l_within),
+            between = design_estimable(nc, n, n, l_between))
+stopifnot(est[["within"]][["estimable"]], !est[["between"]][["estimable"]],
+          est[["within"]][["rel_residual"]] < 1e-8, est[["between"]][["rel_residual"]] > 0.1)
+data.frame(contrast = names(est),
+           estimable = sapply(est, function(e) e[["estimable"]]),
+           rel_residual = sapply(est, function(e) formatC(e[["rel_residual"]], format = "g", digits = 3)),
+           row.names = NULL)
 
 #' 
 #' The within-block residual is rounding error; the between-block residual is
@@ -533,7 +630,7 @@ rbind(within  = unlist(design_estimable(nc, n, n, l_within)),
 #' in this design is a statement about the analyst's centring convention, not about
 #' the lines.
 #' 
-#' BLUP does rank across blocks, and in the simulations below NC II scores well on
+#' BLUP does rank across blocks, and in the simulations of @tbl-mating-reproduce NC II scores well on
 #' all-lines accuracy. It can, because a random-effects model supplies the missing
 #' constraint from its prior: every block's lines are assumed drawn from the same pool
 #' distribution, so every block mean is shrunk to the same value. That assumption is
@@ -546,7 +643,7 @@ rbind(within  = unlist(design_estimable(nc, n, n, l_within)),
 #' 
 #' One more property of the model must be stated before any variance component is
 #' reported. Each cross has its own SCA, so in cross-mean data $s_{ij}$ and
-#' $\bar e_{ij}$ occupy exactly the same position: only their sum
+#' $\bar e_{ij}$ occupy exactly the same position (@eq-mating-error): only their sum
 #' $\sigma^2_s + \sigma^2_e / r$ is identified. The cached study separated them by
 #' an external plot-error variance and estimating $\sigma^2_s$ (the validation file
 #' does not record how $\sigma^2_e$ was fixed; this is as the study describes it); an independent REML
@@ -583,14 +680,14 @@ rbind(within  = unlist(design_estimable(nc, n, n, l_within)),
 #' decision variable jointly with lines, locations and stages [@longin2006c], and why
 #' it is not interchangeable with replication.
 #' 
-#' The closed form and its least-squares simulation on the running example, with the
+#' The closed form and its least-squares simulation on the running example (@fig-mating-testers), with the
 #' truth redrawn in every replicate so that tester SCA is resampled as the theory
 #' assumes:
 #' 
 ## -----------------------------------------------------------------------------
 #| label: fig-mating-testers
 #| fig-cap: "GCA accuracy of a k-tester design against the number of testers, at one and two plots per testcross. Lines: the closed form of @tbl-mating-quantities. Points: least-squares estimates from `fit_gca()` on the 200 x 200 running example, mean of 12 replicates with the truth redrawn each time; bars are two standard errors."
-#| fig-alt: "GCA accuracy of a k-tester design against the number of testers, at one and two plots per testcross"
+#| fig-alt: "Line chart of GCA accuracy, from about 0.3 to 0.9, against testers per pool from 1 to 8: two rising, concave curves for one and two plots per testcross, with simulated points and two-standard-error bars lying on the curves."
 set.seed(42)
 tester_mc <- do.call(rbind, lapply(c(1, 2, 3, 4, 8), function(k) {
   do.call(rbind, lapply(1:2, function(r) {
@@ -607,7 +704,12 @@ tester_mc <- do.call(rbind, lapply(c(1, 2, 3, 4, 8), function(k) {
 }))
 tester_mc$theory <- gca_accuracy_theory(tester_mc$k, tester_mc$r, s2g, vc$S, s2e)
 tester_mc$z <- (tester_mc$acc - tester_mc$theory) / tester_mc$se
-stopifnot(max(abs(tester_mc$z)) < 2)
+# Ten cells, 12 replicates each: under the closed form z is a t(11) variate. The bound is
+# the 1 % family-wise Bonferroni bound, from theory and not from this seed; a fixed
+# bound of 2 would be passed by ten independent t(11) cells with probability p_fix2.
+z_bound <- qt(1 - 0.01 / (2 * nrow(tester_mc)), df = 11)
+p_fix2  <- (1 - 2 * pt(-2, df = 11))^nrow(tester_mc)
+stopifnot(max(abs(tester_mc$z)) < z_bound)
 tm_gain <- function(k0, k1) gca_accuracy_theory(k1, 1, s2g, vc$S, s2e) -
                             gca_accuracy_theory(k0, 1, s2g, vc$S, s2e)
 kk <- seq(1, 8, by = 0.1)
@@ -628,10 +730,19 @@ legend("bottomright", c("1 plot per testcross", "2 plots per testcross"),
 #' 
 #' Result. At this seed the simulated least-squares accuracies lie within
 #' `r fmt(max(abs(tester_mc$z)), 2)` standard errors of the closed form at every $k$ and both
-#' replication levels (asserted below 2), the in-repo counterpart of the cached check
-#' V4. With 12 replicates the standard errors are `r fmt(min(tester_mc$se), 3)` to
-#' `r fmt(max(tester_mc$se), 3)`, so the comparison resolves a bias of about $\pm 0.02$ and no
-#' smaller. The gain per doubling of the testers is the same at one and at four: going
+#' replication levels. The chunk asserts that the largest $|z|$ of the ten cells is below
+#' `r fmt(z_bound, 2)`, the 1 % family-wise Bonferroni bound for ten $t_{11}$ cells; a
+#' fixed bound of 2 would be passed with probability only `r fmt(p_fix2, 2)` by ten
+#' independent $t_{11}$ cells, so it would pin the seed and is not used. This is the
+#' in-repo counterpart of the cached check V4 only in that both compare a simulated
+#' least-squares accuracy with the closed form. A check over twenty other seeds, run
+#' outside this book and not reproducible from it, gave a mean $z$ above zero at
+#' $k = 8$ (about +0.8 to +1.0), which the bound does not exclude; the cause was not
+#' investigated. With 12 replicates the standard errors are `r fmt(min(tester_mc$se), 3)` to
+#' `r fmt(max(tester_mc$se), 3)`, so a bias is distinguished from zero only if it exceeds about two standard errors,
+#' `r fmt(2 * min(tester_mc$se), 2)` to `r fmt(2 * max(tester_mc$se), 2)` depending on the cell; the
+#' guard above is wider still, `r fmt(z_bound, 1)` standard errors, and the comparison is not an
+#' equivalence test. The gain per doubling of the testers is the same at one and at four: going
 #' from one to two testers at one plot raises accuracy by
 #' `r fmt(tm_gain(1, 2), 3)` (from `r fmt(gca_accuracy_theory(1, 1, s2g, vc$S, s2e), 2)`
 #' to `r fmt(gca_accuracy_theory(2, 1, s2g, vc$S, s2e), 2)`), going from four to eight
@@ -639,8 +750,8 @@ legend("bottomright", c("1 plot per testcross", "2 plots per testcross"),
 #' Interpretation. Here the plot error, $\sigma^2_e \approx$ `r fmt(s2e, 1)` at a
 #' single-plot heritability of 0.3, dwarfs $\sigma^2_s =$ `r fmt(vc$S, 2)`, so testers and
 #' replicates are nearly interchangeable *in this simulation*. In material where SCA
-#' is 20 to 30 % of the genetic variance [@giraud2017; @lorenzi2024] the $\sigma^2_s/k$
-#' term is no longer negligible and testers buy strictly more than replicates.
+#' is about 20 % of the genetic variance [@giraud2017] or, for some traits in one cycle, up
+#' to 30 % [@lorenzi2024] the $\sigma^2_s/k$ term is no longer negligible and testers buy strictly more than replicates.
 #' @sec-heterosis-step6 gives the finite-population version of the same curve, with
 #' $k$ testers drawn without replacement from the $n_B$ available.
 #' 
@@ -675,7 +786,7 @@ legend("bottomright", c("1 plot per testcross", "2 plots per testcross"),
 #' line contains the mean of the same $k$ SCA deviations for every line, so what the
 #' design samples is the interaction of the candidates with those $k$ partners, not
 #' with the population of crosses the programme will sell. Whether the cached REML
-#' estimates show a tester-specific distortion is a separate, measurable question:
+#' estimates show a tester-specific distortion is a separate, measurable question (@tbl-mating-sca-ratio):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-sca-ratio
@@ -758,8 +869,16 @@ fmt(sr, 1)
 #' - **circulant (round-robin)** -- pool-A line $i$ crossed to pool-B lines
 #'   $(i - 1 + o) \bmod n_B + 1$ for $c$ offsets $o$. With $n_A = n_B$ every line in
 #'   both pools has exactly $c$ crosses, and choosing offsets with
-#'   $\gcd(n_B, \Delta o) = 1$ guarantees one component. `design_circulant()` nudges
-#'   the last offset until that holds.
+#'   $\gcd(n_B, \Delta o) = 1$ guarantees one component, which is necessary for GCA
+#'   contrasts across the whole design and not sufficient for their precision.
+#'   `design_circulant()` takes the offsets as `round(seq(0, span, length.out = c + 1))[1:c]`
+#'   and nudges the last one until the gcd condition holds. This chapter builds every
+#'   circulant layout with `span = n_B - 1`, the generator of the external sweep. The
+#'   package default, `span = n_B`, spaces the offsets exactly evenly, fails the gcd
+#'   condition whenever $c$ divides $n_B$ ($c = 5, 10$ at $n_B = 200$) and the nudge
+#'   then leaves $n_B/c$ near-complete blocks joined by one cross per line. Both layouts
+#'   are one component with $c$ crosses per line, and they differ in least-squares
+#'   accuracy (@tbl-mating-offsets): the offsets are a design parameter, not a detail.
 #' - **NC II in sets** -- complete $a \times b$ factorials on disjoint line sets
 #'   (the layout attributed to @comstock1948); deliberately disconnected.
 #' - **criterion-optimised** -- greedy exchange towards A-optimality, D-optimality or
@@ -800,23 +919,30 @@ fmt(sr, 1)
 #' H1 hybrids hardly differed between $c = 1$, 2 and 4. The percentages above are
 #' DS1 figures; no DS2 percentage is quoted here. That is a trade between
 #' predicting new lines and estimating the ones already crossed, at a fixed number of
-#' hybrids; the sweep below fixes plots, not hybrids, and scores GCA of lines in the
+#' hybrids; the sweep of @tbl-mating-h2h fixes plots, not hybrids, and scores GCA of lines in the
 #' field, so it is not a test of that paper (@tbl-mating-crosscheck).
 #' 
 #' ### Sparse versus tester, at equal plot budget
 #' 
 #' The cached sweep puts every design at the same three plot budgets and scores GCA
-#' accuracy over all 200 candidates per pool, analysed by phenotypic BLUP:
+#' accuracy over all 200 candidates per pool, analysed by phenotypic BLUP
+#' (@fig-mating-acc-hybrids shows the whole sweep, @tbl-mating-h2h the best arms):
 #' 
-#' ![GCA accuracy against the number of distinct hybrids in the field, one line per design family, panelled by plot budget. Cached from the `sparsex` sweep: 30 replicates per cell, phenotypic BLUP, accuracy over all 200 candidates per pool.](figs/mating_acc_vs_hybrids.png){fig-alt="GCA accuracy against the number of distinct hybrids in the field, one line per design family, panelled by plot budget" #fig-mating-acc-hybrids width=100%}
+#' ![GCA accuracy against the number of distinct hybrids in the field, one line per design family; columns are plot budgets and rows are phenotypic and genomic BLUP (the text reads the phenotypic row). Cached from the `sparsex` sweep: 30 replicates per cell, accuracy over all 200 candidates per pool, bars $\pm 1$ standard error of the mean. The title printed in the image ("At no more field hybrids, a sparse factorial estimates GCA more accurately than the best tester design") frames the comparison at equal hybrids; the comparison of this chapter is at equal plots (@tbl-mating-h2h).](figs/mating_acc_vs_hybrids.png){fig-alt="GCA accuracy against the number of distinct hybrids in the field, one line per design family, columns plot budgets, rows phenotypic and genomic BLUP" #fig-mating-acc-hybrids width=100%}
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-h2h
-#| tbl-cap: "Best tester against best sparse factorial (circulant or random) at each plot budget, phenotypic BLUP. Each arm is the best of 4 tester or 8 sparse cells, chosen on the same means that are then compared (a winner's-curse bias in favour of the difference, whose size is not estimated here). `z` is the difference over $\\sqrt{se_a^2 + se_b^2}$, unpaired; this chapter calls a difference resolved when $z > 3$."
+#| tbl-cap: "Best tester against best sparse factorial (circulant or random) at each plot budget, phenotypic BLUP. Each arm is the best of the cells available at that budget (2, 4, 4 tester and 6, 8, 8 sparse cells at 1,000, 2,000 and 3,000 plots; asserted in the first chunk of the chapter), chosen on the same means that are then compared (a winner's-curse bias in favour of the difference, whose size is not estimated here); both winning arms field the budget. `z` is the difference over $\\sqrt{se_a^2 + se_b^2}$, unpaired; this chapter calls a difference resolved when $z > 3$."
 rg <- subset(bl, budget_plots == 1000 & scenario == "relationship-guided c=5")
 rg_z <- (rg$acc_gca_all - h2h$sparse_acc[1]) /
         sqrt(rg$se_acc_gca_all^2 + subset(bl, budget_plots == 1000 &
              scenario == h2h$best_sparse[1])$se_acc_gca_all^2)
+# The two c = 10 sparse layouts at 3,000 plots under BLUP: random minus circulant (unpaired z).
+d3s <- subset(bl, budget_plots == 3000 & scenario %in% c("random sparse c=10", "circulant c=10"))
+d3 <- c(diff = d3s$acc_gca_all[d3s$scenario == "random sparse c=10"] - d3s$acc_gca_all[d3s$scenario == "circulant c=10"],
+        z = NA)
+d3[["z"]] <- d3[["diff"]] / sqrt(sum(d3s$se_acc_gca_all^2))
+stopifnot(abs(d3[["z"]]) < 2, h2h$best_sparse[3] == "random sparse c=10")
 fmt(h2h, 3)
 
 #' 
@@ -830,14 +956,18 @@ fmt(h2h, 3)
 #' the table only so that the comparison is between designs that need no markers.
 #' The z-scores are unpaired, and the cached files do not record whether the arms
 #' share founders within a replicate: if they do, the z-scores are conservative.
-#' Interpretation. Two
-#' features of the table are mechanical and worth naming. The best tester never uses
+#' Interpretation. One
+#' feature of the table is mechanical and worth naming. The best tester never uses
 #' more than 1,584 crosses because $k = 4$ is the largest tester set swept, and at
 #' 3,000 plots it can only add replication, which buys down $\sigma^2_e$ but not
-#' $\sigma^2_s$. And the sparse winner at 3,000 plots is random rather than circulant
-#' because at $c = 10$ connectivity is no longer in question and the layouts converge.
+#' $\sigma^2_s$. The sparse winner at 3,000 plots is random rather than circulant, but
+#' the two $c = 10$ layouts differ there by
+#' `r fmt(d3[["diff"]], 4)` correlation points, `r fmt(d3[["z"]], 2)` standard errors (unpaired):
+#' the choice of winner is not resolved, and a reason for it, for instance that at $c = 10$
+#' connectivity is no longer in question and the layouts converge, is a hypothesis that
+#' was not tested.
 #' 
-#' The smallest fields that reach a given accuracy. Two candidate sets are shown,
+#' The smallest fields that reach a given accuracy. Two candidate sets are shown in @tbl-mating-fewest,
 #' because the first admits designs that use markers (relationship-guided, A-optimal,
 #' and the CDmean line subsets) and the second restricts the search to the families of
 #' @tbl-mating-h2h, which need none:
@@ -847,15 +977,23 @@ fmt(h2h, 3)
 #| tbl-cap: "Fewest distinct field hybrids whose phenotypic-BLUP GCA accuracy reaches each target. `candidates` is `all designs` (marker-using ones included) or `tester and sparse` (the families of @tbl-mating-h2h). Costs use the placeholder levels of @sec-mating-cost."
 fewest_of <- function(dat, label) do.call(rbind, lapply(c(0.60, 0.65, 0.70, 0.75, 0.80), function(tg) {
   d <- subset(dat, acc_gca_all >= tg)
-  d <- d[order(d$n_crosses, d$budget_plots), ][1, ]   # ties: the smaller field
+  d$hybrids <- round(d$n_crosses)   # stochastic layouts have a non-integer mean number of crosses
+  d <- d[order(d$hybrids, d$budget_plots, -d$acc_gca_all), ][1, ]   # ties: smaller field, then higher accuracy
   data.frame(candidates = label, target = tg, design = d$scenario, plots = d$budget_plots,
-             hybrids = round(d$n_crosses), pct_factorial = 100 * d$n_crosses / n^2,
+             hybrids = d$hybrids, pct_factorial = 100 * d$hybrids / n^2,
              accuracy = d$acc_gca_all, se = d$se_acc_gca_all,
              cost = round(d$cost_total))
 }))
 fewest_all <- fewest_of(bl, "all designs")
 fewest_nm  <- fewest_of(subset(bl, family %in% c("tester", sparse_fam)),
                         "tester and sparse")
+# The marker design that takes the two highest targets over all designs differs from
+# circulant c = 5 by about one hybrid in a replicate mean (@tbl-mating-fewest).
+rg5 <- subset(bl, scenario == "relationship-guided c=5" & budget_plots == 2000)
+ci5 <- subset(bl, scenario == "circulant c=5" & budget_plots == 2000)
+z_rg5 <- (rg5$acc_gca_all - ci5$acc_gca_all) / sqrt(rg5$se_acc_gca_all^2 + ci5$se_acc_gca_all^2)
+stopifnot(all(fewest_all$design[4:5] == "relationship-guided c=5"),
+          all(fewest_nm$design[4:5] == "circulant c=5"), abs(z_rg5) < 3)
 fmt(rbind(fewest_all, fewest_nm), 3)
 
 #' 
@@ -865,34 +1003,41 @@ fmt(rbind(fewest_all, fewest_nm), 3)
 #' `r fewest_all$hybrids[5]` (`r fmt(fewest_all$pct_factorial[5], 1)` %) reach
 #' `r fmt(fewest_all$accuracy[5], 3)`. Among the families that need no markers the same
 #' targets cost `r paste(fewest_nm$hybrids, collapse = ", ")` hybrids (targets 0.60 to
-#' 0.80). The designs that win the higher targets over all designs are
-#' `r paste(unique(fewest_all$design[fewest_all$target >= 0.65]), collapse = " and ")`, which use
-#' markers. Interpretation. This is consistent in order of magnitude with the
+#' 0.80). Over all designs the smallest field at the two highest targets belongs to
+#' relationship-guided $c = 5$, `r fmt(rg5$n_crosses, 1)` hybrids as a replicate mean against
+#' `r fmt(ci5$n_crosses, 0)` for circulant $c = 5$, which needs no markers: a difference of
+#' about one hybrid, at an accuracy of `r fmt(rg5$acc_gca_all, 3)` against
+#' `r fmt(ci5$acc_gca_all, 3)` at 2,000 plots (z = `r fmt(z_rg5, 1)`, unpaired). The table
+#' therefore gives no resolved evidence that markers reduce the hybrids needed.
+#' Interpretation. This is consistent in order of magnitude with the
 #' operational and published sampling fractions [@thomsen2026; @guo2019] and
 #' adds the part they leave implicit: the fraction is set by the accuracy target, not
-#' by a universal threshold. What limits it: each number is the smallest cell of a
-#' 24-design, 3-budget grid, so it is a bound on the grid, not an optimum over
-#' designs.
+#' by a universal threshold. What limits it: each number is the smallest of the
+#' `r sum(cells_all)` design-budget cells of the grid, so it is a bound on the grid, not an
+#' optimum over designs.
 #' 
 #' ### Crosses per line, and structure versus randomness
 #' 
-#' ![GCA accuracy against crosses per line $c$, separating circulant (structured) from random sparse layouts. Cached from the `sparsex` sweep.](figs/mating_acc_vs_c.png){fig-alt="GCA accuracy against crosses per line , separating circulant (structured) from random sparse layouts" #fig-mating-acc-c width=100%}
+#' @fig-mating-acc-c shows the accuracy of the sweep against the number of crosses per line $c$ (testers per pool $k$ for the tester designs), circulant against random sparse layouts.
+#' 
+#' ![GCA accuracy (correlation with true GCA over all 200 candidate lines per pool, mean of the two pools) against crosses per line $c$ for the sparse factorials, circulant (structured) and random, and against testers per pool $k$ for the tester designs; one panel per plot budget (1,000, 2,000, 3,000); phenotypic BLUP. Cached from the `sparsex` sweep: 30 replicates per point, bars are $\pm 1$ standard error of the mean. A design with too many crosses for the budget is absent from its panel ($k = 3, 4$ and $c = 10$ at 1,000 plots).](figs/mating_acc_vs_c.png){fig-alt="GCA accuracy against testers per pool or crosses per line, in three panels for 1,000, 2,000 and 3,000 plots: accuracy rising with crosses per line and with testers per pool, circulant points above random sparse points except at 10 crosses per line and 3,000 plots, where they coincide" #fig-mating-acc-c width=100%}
 #' 
 #' The literature leaves one comparison open: structured against random layouts at
-#' matched $c$ [@weeks1964 and @fernando1983 supply the tools; none of the design papers cited in
+#' matched $c$ (@weeks1964 and @fernando1983 supply the tools; none of the design papers cited in
 #' this chapter was found to report the connectivity of the layout it used, which is a
-#' statement about those papers, not about the literature as a whole]. The sweep addresses it at
-#' 2,000 plots:
+#' statement about those papers, not about the literature as a whole). The sweep addresses it at
+#' 2,000 plots (@tbl-mating-matched-c):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-matched-c
-#| tbl-cap: "Circulant against random sparse at matched crosses per line, 2,000 plots, phenotypic BLUP. `z` is unpaired, over $\\sqrt{se_a^2 + se_b^2}$. `comp_random` and `lines_random` are the mean number of connected components and of pool-A lines crossed in the random layout; the circulant layout has one component and every line crossed."
+#| tbl-cap: "Circulant against random sparse at matched crosses per line, 2,000-plot budget, phenotypic BLUP. `plots` is the number of plots actually fielded, the same for both layouts: replication is capped at three per cross, so $c = 2$ and $c = 3$ field 1,200 and 1,800 plots and the comparison of rows is confounded with plots. `z` is unpaired, over $\\sqrt{se_a^2 + se_b^2}$. `comp_random` and `lines_random` are the mean number of connected components and of pool-A lines crossed in the random layout; the circulant layout has one component and every line crossed."
 mc <- subset(bl, budget_plots == 2000 & family %in% sparse_fam)
-cols <- c("x_axis", "acc_gca_all", "se_acc_gca_all", "n_components", "n_linesA_tested")
+cols <- c("x_axis", "n_plots", "acc_gca_all", "se_acc_gca_all", "n_components", "n_linesA_tested")
 mc <- merge(subset(mc, family == "sparse_circulant")[, cols],
             subset(mc, family == "sparse_random")[, cols],
             by = "x_axis", suffixes = c("_circ", "_rand"))
-mc <- data.frame(c = mc$x_axis, circulant = mc$acc_gca_all_circ,
+stopifnot(all(mc$n_plots_circ == mc$n_plots_rand))
+mc <- data.frame(c = mc$x_axis, plots = mc$n_plots_circ, circulant = mc$acc_gca_all_circ,
                  random = mc$acc_gca_all_rand,
                  difference = mc$acc_gca_all_circ - mc$acc_gca_all_rand,
                  z = (mc$acc_gca_all_circ - mc$acc_gca_all_rand) /
@@ -915,16 +1060,26 @@ fmt(mc, 3)
 #' and splits the rest into several components, which @tbl-mating-connectivity shows
 #' costs estimability; that is the likely source of the gap there, though the table does
 #' not isolate it. At $c = 5$ and $c = 10$ both layouts are a single component and the
-#' circulant one is still ahead, so connectivity does not explain those gaps; what
+#' circulant one is still ahead, so a component count does not explain those gaps. What
 #' differs is the regularity of the degree (exactly $c$ crosses per line against a
-#' Binomial number), which this chapter did not test. **A sparse factorial should be
-#' built, not sampled**, at least at low $c$.
+#' Binomial number) together with the structure of the partner pattern; this chapter did
+#' not separate the two, and a random *regular* layout is the missing comparator.
+#' Connectivity strength does not order the layouts under BLUP either: the algebraic
+#' connectivity of the random layouts is larger than that of the circulant ones
+#' (@tbl-mating-offsets). The
+#' circulant arm is one layout, generated once by the cached study and reused in its 30
+#' replicates (stated in the study's scripts, which are not in this repository), against a
+#' random arm redrawn in every replicate, and the comparison is at one budget; at 3,000
+#' plots the best sparse design is the random one (@tbl-mating-h2h). What the evidence
+#' supports is conditional: **in this sweep, at low $c$, connected and regular sparse
+#' layouts did better than sampled ones**. That a layout should be built rather than
+#' sampled at larger $c$ is not shown here.
 #' 
 #' ### What is lost
 #' 
 #' SCA is weakly estimated at low $c$. The circulant design with $c = 2$ has exactly
-#' `r diag_tab$df_sca[4]` residual degree of freedom at cross-mean level
-#' (@tbl-mating-connectivity) -- enough to fit a model and not enough to estimate a
+#' `r diag_tab$df_sca[4]` residual degree of freedom at cross-mean level (@tbl-mating-connectivity)
+#' -- enough to fit a model and not enough to estimate a
 #' variance component -- and the cached REML SCA:GCA ratio there is off the reference
 #' by `r fmt(sr$ratio_of_means[sr$design == "circulant c=2"], 1)` % as a ratio of
 #' replicate-mean components (`r fmt(sr$mean_of_ratios[sr$design == "circulant c=2"], 1)` %
@@ -932,12 +1087,19 @@ fmt(mc, 3)
 #' The same table shows errors of `r fmt(sr$ratio_of_means[sr$design == "circulant c=5"], 1)` % at
 #' $c = 5$, so the cached REML evidence does not by itself separate $c = 2$ from higher
 #' $c$; the structural fact, one residual df at $c = 2$ against
-#' `r diag_tab$df_sca[5]` at $c = 5$ (@tbl-mating-connectivity), does. The
-#' recommendation therefore splits by objective: $c = 2$ to rank lines, $c \ge 3$ before
-#' any statement about SCA variance.
+#' `r diag_tab$df_sca[5]` at $c = 5$ (@tbl-mating-connectivity), does. That fact concerns
+#' SCA variance, and it supports one rule: $c \ge 3$ before any statement about SCA
+#' variance. It does not support $c = 2$ for ranking lines, and the sweep opposes it:
+#' phenotypic-BLUP all-lines accuracy at the 2,000-plot budget rises with $c$ in both
+#' layouts, circulant `r paste(sprintf("%.3f", mc$circulant), collapse = ", ")` and random
+#' `r paste(sprintf("%.3f", mc$random), collapse = ", ")` at $c = 2, 3, 5, 10$
+#' (@tbl-mating-matched-c, @fig-mating-acc-c). That rise is confounded with plots
+#' fielded, `r paste(format(mc$plots, big.mark = ","), collapse = ", ")` at these $c$, because
+#' replication is capped at three; what the sweep does not supply is a cost-adjusted
+#' choice of $c$, since the cost model is a placeholder (@sec-mating-cost).
 #' 
 #' Sparsity in crosses also interacts with sparsity in environments. A parallel
-#' literature, mostly from CIMMYT, allocates entries to subsets of environments and
+#' literature, mostly from the International Maize and Wheat Improvement Center (CIMMYT), allocates entries to subsets of environments and
 #' predicts the unobserved line-by-environment cells [@jarquin2020; @atanda2021;
 #' @atanda2022; @montesinoslopez2023]. When the genetic correlation between
 #' managements is as low as 0.37 [@atanda2021], a line observed only in one is weakly
@@ -952,10 +1114,10 @@ fmt(mc, 3)
 #' The sparsest factorials ($c \le 3$ per line) are good designs only if analysed
 #' with a shrinkage estimator. This section exists because, for them, the estimator
 #' changes the accuracy by more than the best sparse design gains over the best
-#' tester under BLUP (@tbl-mating-h2h); the comparison is made below.
+#' tester under BLUP (@tbl-mating-h2h); the comparison is made in @tbl-mating-ls-vs-tester.
 #' 
 #' The demonstration is live: one replicate of the running example at 2,000 plots,
-#' the same data analysed both ways.
+#' the same data analysed both ways (@tbl-mating-ls-blup).
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-ls-blup
@@ -981,7 +1143,7 @@ fmt(ls_blup, 3)
 #' crosses per line, least squares collapses to
 #' `r fmt(ls_blup$least_squares[2], 2)` while BLUP reaches
 #' `r fmt(ls_blup$blup[2], 2)` on the same data. The cached sweep, averaged over 30
-#' replicates, reproduces the pattern across all 24 designs:
+#' replicates, reproduces the pattern across all 24 designs (@tbl-mating-ls-sweep):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-ls-sweep
@@ -1017,7 +1179,7 @@ stopifnot(min(lsb$advantage[1:2]) > max(h2h$difference))
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-ls-vs-tester
-#| tbl-cap: "Least-squares GCA accuracy of every non-tester design at 2,000 plots (sparse, NC II and genomic-cross families; the subset designs, which field fewer lines, are left out), against the best least-squares tester. `difference` and `z` (unpaired; this chapter calls a difference resolved when z > 3) are from the cached sweep; `in_repo` is the in-repo core sweep (@sec-mating-reproduce), where the design is present."
+#| tbl-cap: "Least-squares GCA accuracy of every non-tester design at 2,000 plots (sparse, NC II and genomic-cross families; the subset designs, which field fewer lines, are left out), against the best least-squares tester. `difference` and `z` (unpaired; this chapter calls a difference resolved when z > 3) are from the cached sweep; `in_repo` is the in-repo core sweep (@sec-mating-reproduce; circulant layouts built with `span = n - 1`), where the design is present."
 o <- lsz[order(-lsz$acc_gca_all), ]
 fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
                least_squares = o$acc_gca_all, difference = o$difference, z = o$z,
@@ -1041,21 +1203,21 @@ fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
 #' `r fmt(-max(lsz$difference[lsz$z < -3]), 3)` to
 #' `r fmt(-min(lsz$difference[lsz$z < -3]), 3)`. The in-repo core
 #' sweep agrees for random sparse $c = 10$
-#' (`r fmt(lz("random sparse c=10")$acc_core, 3)`) and NC II
-#' (`r fmt(lz("NC II 10x10 sets")$acc_core, 3)`) against a tester at
-#' `r fmt(ls_t_core, 3)`, but not for circulant $c = 10$, which is
-#' `r fmt(lz("circulant c=10")$acc_core, 3)` in-repo against
-#' `r fmt(lz("circulant c=10")$acc_gca_all, 3)` in the cached sweep, below the
-#' in-repo tester; that disagreement is the one left unexplained in
-#' @sec-mating-reproduce. Interpretation. The least-squares penalty makes a tester the
+#' (`r fmt(lz("random sparse c=10")$acc_core, 3)`), NC II
+#' (`r fmt(lz("NC II 10x10 sets")$acc_core, 3)`) and circulant $c = 10$
+#' (`r fmt(lz("circulant c=10")$acc_core, 3)` in-repo against
+#' `r fmt(lz("circulant c=10")$acc_gca_all, 3)` in the cached sweep), all above the
+#' in-repo best tester at `r fmt(ls_t_core, 3)`; the in-repo circulant layout is built
+#' with the external study's offsets (`span = n - 1`), and with the package default
+#' the circulant $c = 10$ cell is lower (@tbl-mating-offsets,
+#' @sec-mating-reproduce). Interpretation. The least-squares penalty makes a tester the
 #' better design only against the sparsest layouts ($c \le 3$ per line, and circulant
-#' $c = 5$); with $c = 10$ random crosses per line, or NC II sets, an unshrunken
-#' estimate is already better than the best tester's at equal plots, in both sweeps, and
-#' so is circulant $c = 10$ in the cached sweep only. What limits this: one
-#' budget (2,000 plots), unpaired z from a cached external sweep whose replicate unit
-#' is not known, a circulant $c = 10$ row the in-repo sweep does not reproduce, and
-#' "best tester" and the sparse arms chosen on the same means (the winner's-curse
-#' caveat of @tbl-mating-h2h applies).
+#' $c = 5$); with $c = 10$ crosses per line (random or circulant), or NC II sets, an
+#' unshrunken estimate is already better than the best tester's at equal plots, in both
+#' sweeps. What limits this: one budget (2,000 plots), unpaired z from a cached external
+#' sweep, whose replicate unit is one founder set per run (@sec-mating-reproduce), the
+#' dependence of the circulant cells on the offsets, and "best tester" and the sparse
+#' arms chosen on the same means (the winner's-curse caveat of @tbl-mating-h2h applies).
 #' 
 #' Interpretation of the estimator contrast. At low $c$ each GCA estimate rests on two or
 #' three cross means, each carrying a full $\sigma^2_s + \sigma^2_e/r$ of noise, and the
@@ -1065,13 +1227,16 @@ fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
 #' the circulant design loses more to least squares than the random one at the same
 #' $c$ is not a contradiction of the previous section. The circulant design's partners
 #' are each other's partners in long chains, which is what BLUP can exploit and least
-#' squares cannot; this is a mechanism proposed here, not one the sweep isolates.
+#' squares cannot; this is a mechanism proposed here, not one the sweep isolates, and it
+#' sits uneasily with the algebraic connectivity of @tbl-mating-offsets, which is smaller
+#' for the circulant layouts than for random ones of the same $c$.
 #' 
 #' The practical consequence is conditional on $c$ and on the layout: **a programme
 #' that cannot or will not fit a mixed model should avoid the sparsest layouts**
 #' ($c \le 3$ per line, circulant $c = 5$) -- under least squares they are worse than a
 #' tester -- while a design with $c = 10$ or an NC II layout retains an advantage over
-#' the best tester in this sweep (@tbl-mating-ls-vs-tester). The literature that
+#' the best tester in this sweep (@tbl-mating-ls-vs-tester); how the layout is built
+#' matters at least as much (@tbl-mating-offsets). The literature that
 #' motivated BLUP of single crosses [@bernardo1994; @bernardo1996] and the allocation
 #' tools that assume it [@endelman2014; @mi2014] are cited here for that context; this
 #' chapter has not checked, page by page, what they state about the estimator.
@@ -1080,20 +1245,22 @@ fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
 #' 
 #' Genomic information changes the question from *how well can I estimate the lines I
 #' crossed?* to *which crosses should I make, and what can I say about the ones I
-#' did not?* Its value is in extrapolation and in the choice of what to field, not in
-#' improving estimates for lines that are already there.
+#' did not?* The expectation is that its value lies in extrapolation and in the choice of
+#' what to field, not in improving estimates for lines already in the field. This section
+#' examines that expectation with one cached sweep, in which genomic prediction shows no
+#' measurable gain in GCA accuracy, for lines in the field or for lines out of it.
 #' 
 #' ### From relatedness to hybrid prediction
 #' 
 #' The idea that untested single crosses can be predicted from tested ones through
 #' marker relatedness is @bernardo1994's: random subsets of 10 to 30 hybrids from a
-#' 54-hybrid factorial, and RFLP relationships recovering single-cross performance.
+#' 54-hybrid factorial, and restriction fragment length polymorphism (RFLP) relationships recovering single-cross performance.
 #' @bernardo1996 scaled it to operational data, with correlations of 0.43 to 0.76 for
 #' yield in heterotic patterns with more than 100 tested crosses. @massman2012 compared
 #' marker-relatedness BLUP with ridge-regression marker effects on 479 single crosses.
 #' The modern version models hybrid value as pool-specific additive kernels for GCA plus
 #' a dominance or product kernel for SCA [@technow2012; @technow2014]. This book does not fit
-#' those models: @sec-genomic-prediction fits one additive GBLUP kernel over all hybrids, with
+#' those models: @sec-genomic-prediction fits one additive genomic BLUP (GBLUP) kernel over all hybrids, with
 #' no pool split, on a trait with no SCA, and @sec-hybrid-cv validates that fit by masking
 #' hybrids.
 #' 
@@ -1108,9 +1275,10 @@ fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
 #' 
 #' The standard currency for comparing designs is the split of untested hybrids by how
 #' many of their parents appear in the training set: both (T2), one (T1), neither (T0).
-#' Grain-yield accuracies of 0.91, 0.85 and 0.77 with 300 training hybrids
-#' [@technow2014], 0.92, 0.88 and 0.80 under a GCA model on the Hohenheim series
-#' [@gonzalezdieguez2021], and 0.28 to 0.77 with the ordering
+#' Grain-yield accuracies of 0.91, 0.85 and 0.77 with 300 training hybrids under BayesB
+#' (0.91, 0.85 and 0.78 under GBLUP) [@technow2014, Table 2], 0.92, 0.88 and 0.80 under a
+#' GCA model on the Hohenheim series [@gonzalezdieguez2021], and 0.28 to 0.77 over
+#' prediction methods and cross-validation scenarios, with the ordering
 #' T2 > T1-female > T1-male > T0 [@kadam2016b]. The hierarchy also explains why a
 #' tester is a poor training set: it generates only T1-type information for new
 #' lines, because the tester is always a tested parent and the candidate never is.
@@ -1119,14 +1287,19 @@ fmt(data.frame(design = o$scenario, hybrids = round(o$n_crosses),
 #' strong family structure, where an untested line has close relatives in the
 #' training set. @technow2019 found that the difference in accuracy between two training-set types,
 #' F1 hybrids and F1:2 bulks, was largest under a divergent heterotic structure and ranged
-#' from 0.15 correlation points for hybrids that are themselves in the training set (T3) to 0.06
+#' from 0.15 correlation points for hybrids that are themselves in the training set (T3, a level
+#' that the hierarchy above, which concerns untested hybrids, does not use) to 0.06
 #' for T0, at constant residual variation. **Published T0 accuracies are not
-#' programme-independent**, and the simulated counter-example below makes the point
+#' programme-independent**, and the simulated counter-example of @tbl-mating-gblup (its
+#' `T0` against `T2` columns, in the designs with at most 100 lines per pool) makes the point
 #' concrete.
 #' 
 #' ### The negative result
 #' 
-#' ![Genomic against phenotypic BLUP by design (left) and the genomic accuracy for hybrids whose parents were never crossed (right). Cached from the `sparsex` sweep, 2,000 plots.](figs/mating_genomic_tlevel.png){fig-alt="Genomic against phenotypic BLUP by design (left) and the genomic accuracy for hybrids whose parents were never crossed (right)" #fig-mating-genomic width=100%}
+#' @fig-mating-genomic shows the accuracies of the cached run at four levels; @tbl-mating-gblup,
+#' @tbl-mating-gblup-cells, @tbl-mating-cdmean and @tbl-mating-tested give the cells it summarises.
+#' 
+#' ![Prediction accuracy of phenotypic and genomic BLUP at four levels, one point per design and bar the median across designs: GCA of all lines, and hybrid value for hybrids with both parents crossed (T2), one (T1) or neither (T0). Cached from the `sparsex` sweep, 2,000-plot designs; a single panel. The phenotypic model has no T0 column because it gives no estimate for an uncrossed line. The title printed in the image ("Genomic information pays on hybrids whose parents were never crossed, not on re-ranking tested lines") is the cached study's reading and is not a result of this chapter: the image compares no phenotypic T0, and the points at the four levels are different quantities (GCA correlation over lines, hybrid-value correlation over hybrids).](figs/mating_genomic_tlevel.png){fig-alt="Prediction accuracy of phenotypic and genomic BLUP by level: GCA of all lines and hybrid T2, T1 and T0" #fig-mating-genomic width=100%}
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-gblup
@@ -1187,6 +1360,15 @@ cm_se_g <- sqrt(cmw[["se_acc_gca_all.cdmean.GBLUP"]]^2 + cmw[["se_acc_gca_all.ra
 fmt(cm_tab, 3)
 
 #' 
+## -----------------------------------------------------------------------------
+#| label: tbl-mating-tested
+#| tbl-cap: "The four 50-line designs at 2,000 plots (150 of the 200 candidates per pool never crossed): accuracy over the crossed lines only (`acc_gca_mean`) and over all 200 candidates (`acc_gca_all`), for phenotypic BLUP and GBLUP. `ratio` is BLUP all-lines over BLUP crossed-lines accuracy; 0.5 = $\\sqrt{50/200}$ is the value expected if the crossed lines are a random quarter of the pool and the uncrossed ones carry a constant estimate. `diff_all` is GBLUP minus BLUP on all lines and `z` its unpaired z (cached external sweep)."
+fmt(data.frame(design = g50$scenario,
+               blup_crossed = g50$acc_gca_mean.BLUP, gblup_crossed = g50$acc_gca_mean.GBLUP,
+               blup_all = g50$acc_gca_all.BLUP, gblup_all = g50$acc_gca_all.GBLUP,
+               ratio = g50$ratio, diff_all = g50$d_all, z = g50$z_all), 3)
+
+#' 
 #' Result. At 2,000 plots genomic kernels raised all-lines GCA accuracy in
 #' `r sum(gb$difference > 0)` of `r nrow(gb)` designs, both of them reduced line sets of
 #' 50 per pool chosen by CDmean (+`r fmt(gb$difference[1], 3)` and
@@ -1216,49 +1398,83 @@ fmt(cm_tab, 3)
 #' `r fmt(2 * max(cm_se_g), 3)` are not excluded),
 #' while the phenotypic accuracy is lower for CDmean in each (z =
 #' `r paste(fmt(cm_tab$z_phenotypic, 1), collapse = ", ")`), resolved only in the two 50-line
-#' configurations. Genomic T0 accuracy, where it
-#' is defined on more than a handful of lines, was
-#' `r fmt(min(gb$T0[gb$lines_tested <= 100], na.rm = TRUE), 2)` to
-#' `r fmt(max(gb$T0[gb$lines_tested <= 100], na.rm = TRUE), 2)`, against genomic T2 of
-#' `r fmt(min(gb$T2[gb$lines_tested <= 100], na.rm = TRUE), 2)` to
-#' `r fmt(max(gb$T2[gb$lines_tested <= 100], na.rm = TRUE), 2)` in the same designs, a ratio of
+#' configurations. Accuracy over the crossed lines alone (@tbl-mating-tested) differs by at most
+#' `r fmt(max(abs(g50$acc_gca_mean.BLUP[g50$cd] - g50$acc_gca_mean.BLUP[!g50$cd])), 3)`
+#' correlation points between the CDmean and the random line sets under BLUP and by at most
+#' `r fmt(max(abs(g50$d_tested)), 3)` between GBLUP and BLUP, but over all 200 candidates the BLUP
+#' accuracy is about `r fmt(mean(g50$ratio), 2)` of it (`r fmt(min(g50$ratio), 2)` to
+#' `r fmt(max(g50$ratio), 2)`), and GBLUP minus BLUP on all lines is
+#' `r paste(sprintf("%+.3f", g50$d_all[g50$cd]), collapse = " and ")` for the CDmean sets and
+#' `r paste(sprintf("%+.3f", g50$d_all[!g50$cd]), collapse = " and ")` for the random sets.
+#' Genomic T0 accuracy, in the designs with at most 100 lines per pool, was
+#' `r f2(t0_rng[1])` to `r f2(t0_rng[2])`, against genomic T2 of
+#' `r f2(min(gb$T2[gb$lines_tested <= 100], na.rm = TRUE))` to
+#' `r f2(max(gb$T2[gb$lines_tested <= 100], na.rm = TRUE))` in the same designs, a ratio of
 #' `r fmt(min((gb$T2 / gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 1)` to
-#' `r fmt(max((gb$T2 / gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 1)`; the negative value in
-#' the random sparse rows is computed over the few lines the random draw happened to
-#' leave uncrossed and means nothing.
+#' `r fmt(max((gb$T2 / gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 1)`. The file also
+#' holds one negative T0 value, `r f2(min(gb$T0, na.rm = TRUE))` for
+#' `r gb$design[which.min(gb$T0)]` (`r round(gb$lines_tested[which.min(gb$T0)])` lines per
+#' pool), computed over the few lines the random draw left uncrossed; it is outside the
+#' range above and is not interpreted.
 #' 
-#' Interpretation. Three separate statements. First, when every candidate is phenotyped
+#' Interpretation. Four separate statements. First, when every candidate is phenotyped
 #' in a connected design, the marker kernel has little to add to what the crosses
 #' already say, and a simplified SCA kernel (equal $d^2$ at every locus) may cost a
 #' little (not tested separately here). Second, the two designs in which the genomic model beat the phenotypic one
 #' are the two in which CDmean chose the lines, but the genomic accuracy did not rise
 #' with CDmean: the gain over BLUP comes from the phenotypic arm falling, by
 #' `r fmt(mean(cm_tab$blup_random[grepl("^50", cm_tab$design)] - cm_tab$blup_cdmean[grepl("^50", cm_tab$design)]), 3)` on average in
-#' the 50-line designs, not from the genomic arm rising. This sweep therefore does
-#' **not** show that CDmean picks better lines for a genomic model than random
-#' choice does; why the phenotypic arm falls on CDmean sets was not investigated. It
-#' is also confounded: the two designs are those with the fewest plots
-#' (750 and 1,500, against 2,000 for the 200-line designs), and they are two designs
-#' in one cached run, so "genomics gains where the field holds a fraction of the
-#' candidates" is a description of these two cells, not a generalisation. Third, the
+#' the 50-line designs, not from the genomic arm rising. The fall is larger in the all-lines
+#' figure than over the crossed lines (@tbl-mating-tested): in the two designs, c = 10 and
+#' c = 5, the crossed-lines accuracy is lower for CDmean by
+#' `r paste(fmt(g50$acc_gca_mean.BLUP[!g50$cd] - g50$acc_gca_mean.BLUP[g50$cd], 3), collapse = " and ")`
+#' and the all-lines accuracy by
+#' `r paste(fmt(g50$acc_gca_all.BLUP[!g50$cd] - g50$acc_gca_all.BLUP[g50$cd], 3), collapse = " and ")`,
+#' and the all-lines figure is about one half of the crossed-lines one, as it would be if the
+#' 150 uncrossed lines carried a constant estimate (a phenotypic BLUP of an uncrossed line is
+#' zero; how the cached scorer treated such lines is not recorded in the files). This
+#' sweep therefore does **not** show that CDmean picks better lines for a genomic model
+#' than random choice does, and the phenotypic fall is not shown to be a loss of accuracy for
+#' crossed lines; why the all-lines figure is lower for CDmean sets at equal accuracy on the
+#' crossed lines was not investigated. The comparison is also confounded: the two designs
+#' are those with the fewest plots (750 and 1,500, against 2,000 for the 200-line designs),
+#' and they are two designs in one cached run, so "genomics gains where the field holds a
+#' fraction of the candidates" is a description of these two cells, not a generalisation.
+#' Third, what the sweep says about lines never crossed: the all-lines figure of a 50-line
+#' design includes 150 lines that only the genomic model can rank, so GBLUP minus BLUP
+#' on all lines is the GCA-level measure of what genomic prediction adds for them, and it
+#' is `r sprintf("%+.3f", min(g50$d_all))` to `r sprintf("%+.3f", max(g50$d_all))`: positive for
+#' the CDmean sets, where the phenotypic all-lines accuracy is lower, and negative for the
+#' random sets, where it is higher, while the genomic all-lines accuracy is the same for the
+#' two sets (|z| at most
+#' `r fmt(max(abs(cm_tab$z_genomic[grepl("^50", cm_tab$design)])), 2)` in @tbl-mating-cdmean).
+#' The interpretation that the value of genomic information lies in predicting lines never
+#' crossed is therefore not supported at the GCA level in this sweep, and that is a
+#' measurement, not an absence of one: the difference is at most
+#' `r fmt(max(abs(g50$d_all)), 2)` correlation points in four cells of one cached run, of
+#' either sign. The hybrid-level T0 accuracy shows that
+#' hybrids of uncrossed lines are predicted above zero, but there is no phenotypic T0 to
+#' compare it with, so it does not show a gain. Fourth, the
 #' simulated T0 accuracies are `r fmt(min((gb$T2 / gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 1)`
 #' to `r fmt(max((gb$T2 / gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 1)`
 #' times below their own T2, a gap of
-#' `r fmt(min((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 2)` to
-#' `r fmt(max((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 2)` in
-#' absolute terms, against the published gaps of 0.14 (0.91 to 0.77, @technow2014) and 0.12
-#' (0.92 to 0.80, @gonzalezdieguez2021). A candidate explanation, not tested by
-#' this sweep, is that the simulated candidates are unrelated doubled haploids from two
-#' pools described by the sparsex study as diverged for 100 generations, with no
-#' family structure to carry information from a tested line to an untested one
-#' -- the condition under which genomics should transfer least, and the one of a programme
-#' sampling new, unrelated material. The genomic model is the only route to a
-#' prediction for lines outside the field, where the phenotypic model gives none.
+#' `r f2(min((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE))` to
+#' `r f2(max((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE))` in
+#' absolute terms, against the published gaps of 0.14 under BayesB (0.91 to 0.77; 0.13
+#' under GBLUP) [@technow2014] and 0.12 (0.92 to 0.80) [@gonzalezdieguez2021]. Two candidate
+#' explanations, neither tested by this sweep, are open: the simulated candidates are
+#' unrelated doubled haploids from two pools described by the sparsex study as diverged for
+#' 100 generations, with no family structure to carry information from a tested line to an
+#' untested one -- the condition under which genomics should transfer least, and the one
+#' of a programme sampling new, unrelated material; and the training set is small, 50 or
+#' 100 crossed lines per pool in the designs with a T0 value. The genomic model is the
+#' only route to a prediction for lines outside the field, where the phenotypic model gives
+#' none; this is a statement about availability, not about gain.
 #' 
 #' ### Which hybrids to phenotype, and which crosses to make
 #' 
 #' Once prediction is in place the design question becomes which cells to observe to
-#' calibrate it. CDmean [@rincent2012] beat random sampling and PEVmean for inbred
+#' calibrate it. CDmean [@rincent2012] beat random sampling and the mean prediction error variance (PEVmean) for inbred
 #' calibration sets because it accounts for the redundancy among related individuals;
 #' for hybrids, sets built by clustering, network analysis and mating-scheme
 #' considerations beat both [@guo2019], which suggests that the structure that matters
@@ -1286,9 +1502,9 @@ fmt(cm_tab, 3)
 #' hybrids, one per $A \times B$ cross, and the design problem treated here is a
 #' sampling problem for estimation, not an assignment of contributions.
 #' 
-#' The long-term caution is this book's own: cross selection controls inbreeding and
-#' the divergence of the pools, and a design chosen once should not be held fixed
-#' across cycles. @lorenzi2024 reported SCA shares that differ by trait and between two
+#' A long-term caution, offered here as a hypothesis that this book does not test, is that
+#' a design chosen once should not be held fixed across cycles. Its only evidence in this
+#' chapter is that @lorenzi2024 reported SCA shares that differ by trait and between two
 #' selection cycles of one silage maize programme (up to 30 % in one cycle's data and up to
 #' 10 % in the other, depending on the trait), so the variance structure that every design
 #' calculation in this chapter takes as given may not be stationary.
@@ -1302,8 +1518,8 @@ fmt(cm_tab, 3)
 #' | Sparse factorials beat testers as training sets [@seye2020; @lorenzi2022; @fritscheneto2018] | Sparse beats tester on GCA accuracy over all candidates at every budget, by `r fmt(min(h2h$difference), 3)` to `r fmt(max(h2h$difference), 3)` (@tbl-mating-h2h) | Confirms, and extends beyond the training-set role |
 #' | For hybrids of untested lines accuracy is highest at $c = 1$ (DS1 and DS2); in DS1 it is lowest at $c = 1$ for hybrids and lines already in the training set (in DS2 H1 hybrids hardly differ); the optimum $c$ depends on programme size [@melchinger2023] | Not the same experiment: the budget here is plots, the target GCA of lines in the field. Circulant GCA accuracy under BLUP rises from `r fmt(subset(bl, budget_plots == 2000 & scenario == "circulant c=2")$acc_gca_all, 2)` at $c = 2$ to `r fmt(subset(bl, budget_plots == 2000 & scenario == "circulant c=10")$acc_gca_all, 2)` at $c = 10$ at 2,000 plots; $c = 2$ leaves 1 residual df (@tbl-mating-connectivity) | Different question; not a test of the paper |
 #' | Small sampling fractions suffice: 1.67 % of combinations operationally [@thomsen2026]; training sets of 2 to 13 % across maize, wheat and rice [@guo2019] | Over all designs, `r fmt(fewest_all$pct_factorial[1], 1)` % of the factorial gives `r fmt(fewest_all$accuracy[1], 2)`, `r fmt(fewest_all$pct_factorial[3], 1)` % gives `r fmt(fewest_all$accuracy[3], 2)`, `r fmt(fewest_all$pct_factorial[5], 1)` % gives `r fmt(fewest_all$accuracy[5], 2)` (@tbl-mating-fewest) | Consistent in order of magnitude; the fraction follows the accuracy target |
-#' | T0 below T2 by 0.14 and 0.12 (0.91 to 0.77, @technow2014; 0.92 to 0.80, @gonzalezdieguez2021) | Genomic T2 minus T0 of `r fmt(min((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 2)` to `r fmt(max((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE), 2)` in the designs with at most 100 lines per pool (@tbl-mating-gblup) | Tension: a gap several times the published one; the cause is not tested here |
-#' | Genomic kernels improve hybrid evaluation | Gain over BLUP in `r sum(gb$difference > 0)` of `r nrow(gb)` designs at 2,000 plots, both 50-line CDmean sets, and in `r n_win_cells` distinct cells over three budgets, one with z = `r fmt(min(gw$z), 2)`; genomic accuracy not distinguished between CDmean and random lines (@tbl-mating-gblup-cells, @tbl-mating-cdmean) | Weak: two designs, one run; the gain is the phenotypic arm falling |
+#' | T0 below T2 by 0.14 under BayesB (0.13 under GBLUP; 0.91 to 0.77) [@technow2014] and by 0.12 (0.92 to 0.80) [@gonzalezdieguez2021] | Genomic T2 minus T0 of `r f2(min((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE))` to `r f2(max((gb$T2 - gb$T0)[gb$lines_tested <= 100 & gb$T0 > 0], na.rm = TRUE))` in the designs with at most 100 lines per pool (@tbl-mating-gblup) | A larger gap in the simulation; two candidate causes, unrelated doubled haploids and 50 to 100 crossed lines per pool, are open and untested |
+#' | Genomic kernels improve hybrid evaluation | On GCA accuracy: gain over BLUP in `r sum(gb$difference > 0)` of `r nrow(gb)` designs at 2,000 plots, both 50-line CDmean sets, and in `r n_win_cells` distinct cells over three budgets, one with z = `r fmt(min(gw$z), 2)`; GBLUP minus BLUP on all lines `r sprintf("%+.3f", min(g50$d_all))` to `r sprintf("%+.3f", max(g50$d_all))` in the four 50-line designs; genomic accuracy not distinguished between CDmean and random lines (@tbl-mating-gblup-cells, @tbl-mating-cdmean, @tbl-mating-tested) | `r sum(gb$z > 3)` designs of one run exceed phenotypic BLUP at z above 3 and no other design does at 2,000 plots; in the point estimates the gain is the all-lines phenotypic figure falling and the genomic accuracy does not rise distinguishably; a genomic rise of the size of the gain is not excluded |
 #' | Structured vs random layouts at matched $c$ not compared | Circulant ahead at every $c$, z from `r fmt(min(mc$z), 1)` to `r fmt(max(mc$z), 1)` unpaired, the smallest at $c = 10$ (@tbl-mating-matched-c) | Addresses the gap, in one simulation |
 #' | Testcross ranking differs from single-cross ranking [@burdo2021]; testers confound GCA with SCA to the testers | $k = 1$: SCA not identifiable. $k = 2, 4$: REML SCA:GCA ratio off by `r fmt(sr$ratio_of_means[sr$design == "tester k=2"], 1)` and `r fmt(sr$ratio_of_means[sr$design == "tester k=4"], 1)` % (ratio of means) or `r fmt(sr$mean_of_ratios[sr$design == "tester k=2"], 1)` and `r fmt(sr$mean_of_ratios[sr$design == "tester k=4"], 1)` % (mean of ratios); sparse designs are in the same range (@tbl-mating-sca-ratio) | Confirms the $k = 1$ limit; no tester-specific inflation is shown |
 #' | No published counterpart was located by the author (no systematic search) | Least squares instead of BLUP costs `r fmt(lsb$advantage[1], 2)` at $c = 2$ and `r fmt(max(lsb$advantage[grepl("tester", lsb$design)]), 3)` at most for testers (@tbl-mating-ls-sweep); the penalty is confined to the sparsest layouts (@tbl-mating-ls-vs-tester) | The largest estimator effect in the sweep; not shown to be new |
@@ -1331,31 +1547,44 @@ fmt(cm_tab, 3)
 #' fewer than an insurance minimum; pollinations are ears over pollination success;
 #' female rows follow from the pollinations each pool-A parent carries, male rows from
 #' the pollinations each pool-B parent serves, several per plant. Four designs at the
-#' same 2,000 plots:
+#' same 2,000 plots (@tbl-mating-cost):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-cost
 #| tbl-cap: "The cost vector of four designs at an equal budget of 2,000 plots. **Every monetary and biological level is an illustrative placeholder** (`cross_cost_par()`); the structure is the contribution, the numbers are not."
 set.seed(8)
 cost_plans <- list("tester k=4"       = design_tester(n, n, 4),
-                   "circulant c=5"    = design_circulant(n, n, 5),
-                   "circulant c=10"   = design_circulant(n, n, 10),
+                   "circulant c=5"    = design_circulant(n, n, 5, span = n - 1),
+                   "circulant c=10"   = design_circulant(n, n, 10, span = n - 1),
                    "NC II 10x10 sets" = design_nc2(n, n, 10, 10))
 cost_tab <- do.call(rbind, lapply(names(cost_plans), function(nm) {
   cc <- cross_cost(design_reps(cost_plans[[nm]], 2000), n, n)
   data.frame(design = nm, t(cc[c("crosses", "plots", "pollinations",
-                                 "nursery_rows", "genotyped", "total")]))
+                                 "nursery_rows", "genotyped", "cost_plots",
+                                 "cost_pollination", "cost_nursery", "cost_genotyping",
+                                 "cost_fixed", "total")]))
 }))
+# Plot cost, genotyping and the fixed cost are the same for the four plans; what differs
+# between plans is pollination plus nursery cost.
+stopifnot(length(unique(cost_tab$cost_plots)) == 1, length(unique(cost_tab$cost_genotyping)) == 1,
+          length(unique(cost_tab$cost_fixed)) == 1,
+          isTRUE(all.equal(cost_tab$total, with(cost_tab, cost_plots + cost_pollination +
+                 cost_nursery + cost_genotyping + cost_fixed))))
+cost_common <- cost_tab$cost_plots[1] + cost_tab$cost_genotyping[1] + cost_tab$cost_fixed[1]
+cost_plan   <- cost_tab$cost_pollination + cost_tab$cost_nursery
 cost_par <- cross_cost_par()
-cost_common <- cost_par[["cost_fixed"]] + cost_par[["cost_per_line_geno"]] * cost_tab$genotyped[1]
-cost_plan <- cost_tab$total - cost_common
-cost_tab
+# Printed transposed (quantities as rows, the four designs as columns): twelve columns do not
+# fit the page width, five do.
+cost_show <- as.data.frame(t(cost_tab[, -1])); names(cost_show) <- cost_tab$design
+cost_show <- cbind(quantity = rownames(cost_show), cost_show); rownames(cost_show) <- NULL
+fmt(cost_show, 1)
 
 #' 
 #' Result. Under this accounting the four plans cost within
 #' `r fmt(100 * (max(cost_tab$total) / min(cost_tab$total) - 1), 1)` % of each other in total,
-#' and within `r fmt(100 * (max(cost_plan) / min(cost_plan) - 1), 1)` % once the cost common to
-#' all four (the fixed cost and the genotyping of `r cost_tab$genotyped[1]` lines,
+#' and within `r fmt(100 * (max(cost_plan) / min(cost_plan) - 1), 1)` % in the part that differs between
+#' plans, pollination plus nursery cost, once the cost common to all four (the plots, the
+#' fixed cost and the genotyping of `r cost_tab$genotyped[1]` lines,
 #' `r format(cost_common, big.mark = ",")`) is removed.
 #' The cheapest is the circulant design with five crosses per line, because it makes
 #' the fewest distinct crosses (`r cost_tab$crosses[2]`) and spends the rest of the
@@ -1394,20 +1623,54 @@ cost_tab
 #' 
 #' ### Budget-constrained optimisation
 #' 
-#' The cached optimiser searched over lines tested per pool, design family, $k$ or
+#' The cached optimiser (@fig-mating-frontier, @tbl-mating-frontier; the study also ranks
+#' designs by a simulated gain per unit cost, @fig-mating-gain-cost, not analysed here) searched over lines tested per pool, design family, $k$ or
 #' $c$, plots per cross and whether to genotype every candidate, subject to field,
-#' nursery and money constraints, and maximised expected response
-#' $R = i\,\rho\,\sigma_g$ -- not accuracy. That distinction is the trade-off:
+#' nursery and money constraints, and maximised the expected response $R$ of
+#' @eq-mating-response (selection intensity $i(p)$ times accuracy $\rho$ times $\sigma_g$,
+#' summed over the two pools) -- not accuracy. That distinction is the trade-off:
 #' raising $c$ raises $\rho$ but, at fixed budget, lowers the number of lines tested
-#' and with it the selection intensity $i$. It scores $\rho$ with the least-squares
+#' and with it the selection intensity $i(p)$. It scores $\rho$ with the least-squares
 #' closed form of @tbl-mating-quantities at the design's $c$, whatever the family.
 #' @tbl-mating-formula-sparse shows that for sparse designs that score is above the
 #' cached accuracy of both estimators, so it is **optimistic** for them, not
 #' conservative.
 #' 
-#' ![Left: expected response per unit cost by design. Right: the best feasible configuration at each total budget. Cached from the `sparsex` optimiser; cost levels are placeholders.](figs/mating_gain_per_cost.png){fig-alt="Left: expected response per unit cost by design" #fig-mating-gain-cost width=100%}
+## -----------------------------------------------------------------------------
+#| label: mating-frontier-formula
+n_sel  <- 20                                   # lines selected per pool, among the tested
+p_sel  <- n_sel / front$n_test
+resp_formula <- 2 * (dnorm(qnorm(1 - p_sel)) / p_sel) *
+  gca_accuracy_theory(front$c_or_k, front$reps, s2g, vc$S, s2e) * sqrt(s2g)
+resp_gap <- max(abs(resp_formula - front$resp))
+stopifnot(resp_gap < 1e-9)
+i_grid <- sapply(c(50, 100, 150, 200), function(nt) dnorm(qnorm(1 - n_sel / nt)) / (n_sel / nt))
+
 #' 
-#' ![The optimiser's budget frontier. Cached from the `sparsex` optimiser.](figs/mating_frontier.png){fig-alt="The optimiser's budget frontier" #fig-mating-frontier width=100%}
+#' The response is
+#' 
+#' $$R = 2\,i(p)\,\rho\,\sigma_g.$$ {#eq-mating-response}
+#' 
+#' Here $p = n_{\text{sel}}/n_{\text{test}}$ is the
+#' fraction selected, with $n_{\text{sel}} = 20$ lines per pool selected among the
+#' $n_{\text{test}}$ lines tested (the grid searched 50, 100, 150 and 200); $i(p) =
+#' \phi(z_{1-p})/p$ is the normal-theory selection intensity of a proportion $p$ ($\phi$ the
+#' standard normal density, $z_{1-p}$ its $(1 - p)$ quantile, no finite-population
+#' correction), which is not the line index $i$ of @eq-mating-gca; $\rho$ is the closed-form
+#' accuracy at the configuration's $c$ (or $k$) and plots per cross $r$; $\sigma_g =
+#' \sqrt{\sigma^2_g}$ is the square root of the mean GCA variance defined above, not the additive
+#' standard deviation of @sec-response; and the factor 2 is the two pools. The selected number
+#' is the one that fixes $i$: the chunk above recomputes the cached `resp` column from this
+#' formula with $n_{\text{sel}} = 20$ and obtains it to
+#' `r format(resp_gap, digits = 1)` (asserted below $10^{-9}$), and $i$ is
+#' `r paste(fmt(i_grid, 2), collapse = ", ")` at $n_{\text{test}} =$ 50, 100, 150, 200. A different
+#' $n_{\text{sel}}$ would change $i$ at every $n_{\text{test}}$ and could reorder the
+#' configurations; that is not explored here.
+#' 
+#' 
+#' ![Realised gain per unit cost by design, 2,000-plot designs (a single panel): the gain, in genetic standard deviations, from selecting the best 100 untested hybrids, divided by total cost per 1,000 currency units; open points phenotypic BLUP, filled points genomic BLUP. Cached from the `sparsex` simulation; cost levels are placeholders. This estimand, a simulated gain among untested hybrids with 100 selected, is neither the closed-form response $R$ of the frontier (@eq-mating-response) nor an accuracy, and no statement of the text rests on it; it is shown to display the cached study's ranking.](figs/mating_gain_per_cost.png){fig-alt="Realised gain per unit cost by design, genomic and phenotypic BLUP, 2,000-plot designs" #fig-mating-gain-cost width=100%}
+#' 
+#' ![The optimiser's budget frontier (a single panel): expected response $R$ (genetic standard deviations, summed over the two pools, 20 lines selected per pool) of the best feasible configuration at each total budget (line) and of every feasible configuration (points), tester and sparse. Cached from the `sparsex` optimiser; cost levels are placeholders. The title and note printed in the image ("the frontier is sparse factorials throughout"; "beyond it extra money should enlarge the candidate set or the field, not the plot count") are the cached study's wording, not this chapter's reading: the response is the same for a tester and a sparse configuration with the same lines, $c$ or $k$ and plots per cross, by construction of the scorer, and the grid stops at 200 lines per pool, so it cannot say what more money would buy (text below).](figs/mating_frontier.png){fig-alt="The optimiser's budget frontier: expected response of the best feasible configuration against total budget" #fig-mating-frontier width=100%}
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-frontier
@@ -1463,14 +1726,17 @@ fmt(best, 3)
 #' 
 #' The published allocation results come from other designs and scales and are not tested by this grid; they are cited as context, not as confirmation. A training population of 500
 #' at one replicate was only 4 % more accurate than 125 at four, and a second
-#' replicate added 0.09 correlation points [@lorenz2013]; selection gain levels off
-#' quickly with budget, so additional money is better spent on more populations than on
-#' deeper testing [@riedelsheimer2013]; and the optimum number of testers, locations and
+#' replicate added 0.09 correlation points at a training population of 100 and 200 and 0.08
+#' at 300 (ridge-regression BLUP, RR-BLUP, plot heritability 0.20 for the figure at 100) [@lorenz2013]; in a model of
+#' one genomic-selection cycle in a biparental doubled-haploid population, which is not a
+#' mating design, selection gain levelled off quickly with budget, which requires balancing
+#' the number of populations against the budget spent on each (abstract read only)
+#' [@riedelsheimer2013]; and the optimum number of testers, locations and
 #' stages is a joint decision [@longin2006b; @longin2006c; @mi2014; @marulanda2016].
 #' 
 #' ## A decision framework {#sec-mating-decision}
 #' 
-#' The chapter collapses into a procedure a breeder can apply in a planning meeting.
+#' The chapter collapses into a procedure a breeder can apply in a planning meeting (@fig-mating-decision).
 #' 
 ## -----------------------------------------------------------------------------
 #| label: fig-mating-decision
@@ -1478,7 +1744,7 @@ fmt(best, 3)
 #| fig-width: 9
 #| fig-height: 5.2
 #| fig-cap: "A decision procedure for the crossing plan of a two-pool programme. Each question is answered by a section of this chapter."
-#| fig-alt: "A decision procedure for the crossing plan of a two-pool programme"
+#| fig-alt: "Flowchart of six numbered questions: can a mixed model be fitted, can the field hold at least two crosses per candidate, choice of crosses per line, choice of lines, nursery check, and re-optimisation every cycle, with the advice attached to each answer."
 op <- par(mar = c(0, 0, 0, 0)); plot.new(); plot.window(c(0, 100), c(0, 62))
 node <- function(x, y, lab, fill, w = 26, h = 8) {
   rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, col = fill, border = "grey40")
@@ -1490,15 +1756,15 @@ arr <- function(x0, y0, x1, y1, lab = NULL) {
 }
 q <- "#d1e5f0"; a <- "#b8e0b8"; w <- "#fddbc7"
 node(30, 56, "1. Can you fit a mixed model?\n(BLUP, known or REML components)", q)
-node(78, 56, "Avoid c <= 3 layouts; c = 10 or\nNC II still beat testers under LS", w)
+node(78, 56, "Avoid c <= 3 and circulant c = 5;\nc = 10 or NC II still beat testers", w)
 arr(43, 56, 65, 56, "no")
 node(30, 43, "2. Can the field hold c >= 2\ncrosses for every candidate?", q)
 arr(30, 52, 30, 47, "yes")
 node(78, 43, "4. Choose WHICH lines go in;\nGBLUP for the lines left out", a)
 arr(43, 43, 65, 43, "no")
-node(30, 30, "3. Choose c from the objective:\nc = 2 rank; c >= 3 estimate SCA", a)
+node(30, 30, "3. Choose c from the sweep's\naccuracy; c >= 3 to estimate SCA", a)
 arr(30, 39, 30, 34, "yes")
-node(30, 17, "Build it connected: circulant,\nnot random. Check rank = n' - components", a)
+node(30, 17, "Build it connected and regular (offsets\nmatter); rank = n' - components", a)
 arr(30, 26, 30, 21)
 node(78, 17, "5. Check the nursery: ears, rows,\nisolation -- not just plots", w)
 arr(43, 17, 65, 17)
@@ -1511,29 +1777,36 @@ par(op)
 #' 1. **Can you fit a mixed model?** If not, avoid the sparsest layouts ($c \le 3$
 #'    per line, circulant $c = 5$): under least squares at 2,000 plots they are
 #'    worse than the best tester (@tbl-mating-ls-vs-tester). Designs with $c = 10$ or
-#'    NC II sets exceeded that tester in the cached sweep (the circulant $c = 10$ row is
-#'    not reproduced in-repo), and a tester loses little to least squares
+#'    NC II sets exceeded that tester in the cached sweep and in the in-repo sweep, and a
+#'    tester loses little to least squares
 #'    (@tbl-mating-ls-sweep); if the field holds only two or three crosses per line,
 #'    a tester with $k$ from the curve of @fig-mating-testers is the safe choice.
 #'    Markers are not needed at this step; they enter at step 4.
 #' 2. **How many candidates must be ranked, and can the field hold a cross for each?**
 #'    If it can hold $c \ge 2$ crosses per candidate, prefer a connected sparse
 #'    factorial (@tbl-mating-h2h).
-#' 3. **Choose $c$ from the objective.** $c = 2$ ranks lines; $c \ge 3$ is required
-#'    before any statement about SCA variance. Do not take $c$ from the optimiser of
-#'    @tbl-mating-frontier, whose score is optimistic for sparse designs
-#'    (@tbl-mating-formula-sparse); read it from the accuracy of the sweep
-#'    (@fig-mating-acc-c). Build the layout, do not sample it,
-#'    and confirm with `design_diagnostics()` that it is one component.
+#' 3. **Choose $c$ from the sweep.** Phenotypic-BLUP accuracy rose with $c$ at 2,000
+#'    plots (@tbl-mating-matched-c, @fig-mating-acc-c), confounded with plots fielded
+#'    at $c = 2, 3$; $c \ge 3$ is required before any statement about SCA variance.
+#'    Do not take $c$ from the optimiser of @tbl-mating-frontier, whose score is optimistic
+#'    for sparse designs (@tbl-mating-formula-sparse). Build the layout connected and
+#'    regular, and confirm with `design_diagnostics()` that it is one component, which is
+#'    necessary and not sufficient: the offsets of a circulant layout change its
+#'    least-squares accuracy (@tbl-mating-offsets).
 #' 4. **Choose the line set, not just the crosses.** When the field cannot hold every
-#'    candidate, GBLUP is the only route to the lines left out
-#'    (@tbl-mating-gblup). Which lines to field is a separate choice; in this sweep
+#'    candidate, only GBLUP gives a prediction for the lines left out
+#'    (@tbl-mating-gblup); that is a statement about availability, and in this sweep the
+#'    prediction added at most about 0.02 correlation points to the GCA accuracy, in the
+#'    two CDmean designs (z above 3) and not in the others (@tbl-mating-tested),
+#'    in the point estimates through a lower phenotypic all-lines figure rather than a higher
+#'    genomic one, a genomic contribution of that size not being excluded. Which lines to field is a separate choice; in this sweep
 #'    CDmean sets did not raise the genomic accuracy above random sets
 #'    (@tbl-mating-cdmean), so the decision rests on other grounds than the sweep.
 #' 5. **Check the nursery before committing:** ears, rows and isolation blocks, not just
 #'    plots (@tbl-mating-cost).
-#' 6. **Re-estimate every cycle.** Published SCA shares differ between cycles
-#'    [@lorenzi2024], and the pools drift (@sec-mating-connects).
+#' 6. **Re-estimate every cycle**, as a precaution and not a tested rule: published SCA
+#'    shares differ between cycles [@lorenzi2024]; whether the pools drift enough to
+#'    matter is not tested in this book (@sec-mating-connects).
 #' 
 #' ## Open problems {#sec-mating-open}
 #' 
@@ -1549,12 +1822,16 @@ par(op)
 #'    environment-sparsity literature [@jarquin2020; @atanda2022; @montesinoslopez2023]
 #'    works with line or testcross entries. @thomsen2026 is the closest to a joint
 #'    treatment, and it is observational. @sec-joint takes this gap up.
-#' 3. **Connectivity reported, structured layouts compared.** The tools are seventy
-#'    years old [@weeks1964; @fernando1983]; design papers rarely report the
+#' 3. **Connectivity reported, structured layouts compared.** The tools are six
+#'    [@weeks1964] and four [@fernando1983] decades old; design papers rarely report the
 #'    connectivity of the layouts they use. @tbl-mating-matched-c closes the matched-$c$
 #'    comparison in simulation only.
-#' 4. **Tropical maize.** Under-represented relative to its share of breeding effort;
-#'    @fritscheneto2021 and @chaingeni2025 are the main exceptions.
+#' 4. **Tropical maize.** Whether the ordering of designs, and the SCA shares and cost
+#'    structure behind it, hold in tropical programmes is not tested here: the sweep is one
+#'    simulated pair of pools, and the two studies cited from tropical
+#'    programmes, @fritscheneto2021 (Brazil) and @chaingeni2025 (Zimbabwe), concern
+#'    genomic pre-selection of single crosses and a tester-stage budget model, not crossing
+#'    designs. No claim is made about how well tropical maize is covered in the literature.
 #' 5. **Multi-cycle validation.** The long-term consequences of genomics-driven cross
 #'    selection for pool divergence are modelled [@gorjanc2018; @allier2019;
 #'    @melchinger2023b] but not validated over real cycles, and the SCA shares that differ
@@ -1572,7 +1849,7 @@ par(op)
 #' variance by Monte Carlo, and that BLUP converges to least squares as the GCA
 #' variance grows.
 #' 
-#' **What is cached.** The 24-design x 3-budget sweep, the REML variance components,
+#' **What is cached.** The 24-design sweep at three plot budgets, the REML variance components,
 #' the genomic results and the optimiser frontier come from the external `sparsex`
 #' study and are not reproducible from this repository. Its validation file records 37
 #' checks, all marked PASS against the study's own tolerances. The observed maxima are:
@@ -1590,11 +1867,11 @@ par(op)
 #' package's i.i.d. model and the variance components held at their true values (typed to
 #' three decimals in the script; the chapter reads them from the validation file at full
 #' precision, a difference far below the standard errors). Both are compared at 2,000
-#' plots, on each cell's mean and standard error:
+#' plots, on each cell's mean and standard error (@tbl-mating-reproduce):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-mating-reproduce
-#| tbl-cap: "The in-repo reproduction (`mating_core_sweep.csv`: i.i.d. model, known components, 30 replicates) against the cached `sparsex` sweep (AlphaSimR founders, REML components), at 2,000 plots. `z` is (in-repo minus cached) over $\\sqrt{se^2_{in} + se^2_{ca}}$; agreement is called $|z| < 3$."
+#| tbl-cap: "The in-repo reproduction (`mating_core_sweep.csv`: i.i.d. model, known components, 30 replicates, circulant layouts built with `span = n - 1`, the external generator's offsets) against the cached `sparsex` sweep (AlphaSimR founders, REML components), at 2,000 plots. The two sweeps are the same designs only under that choice of offsets. `z` is (in-repo minus cached) over $\\sqrt{se^2_{in} + se^2_{ca}}$; agreement is called $|z| < 3$."
 cr <- subset(core, budget_plots == 2000)
 ca <- subset(sm, budget_plots == 2000 & model %in% c("LS", "BLUP"))
 ca$method <- tolower(ca$model)
@@ -1607,42 +1884,161 @@ rep_tab <- reshape(data.frame(design = cmp$scenario, method = cmp$method,
 rep_tab <- rep_tab[order(rep_tab$inrepo.blup), ]
 rownames(rep_tab) <- NULL
 cmp_out <- cmp[abs(cmp$z) >= 3, ]
+# The text below reads the table as: only NC II by least squares is outside |z| < 3.
+stopifnot(identical(cmp_out$scenario, "NC II 10x10 sets"), identical(cmp_out$method, "ls"),
+          abs(cmp$z[cmp$scenario == "circulant c=10" & cmp$method == "ls"]) < 3)
 fmt(rep_tab, 3)
 
 #' 
 #' Result. Of the `r nrow(cmp)` in-repo against cached comparisons, `r sum(abs(cmp$z) < 3)` have
-#' $|z| < 3$ and `r nrow(cmp_out)` do not:
+#' $|z| < 3$; outside that range:
 #' `r paste0(cmp_out$scenario, " by ", cmp_out$method, " (", fmt(cmp_out$acc_mean, 3), " in-repo against ", fmt(cmp_out$acc_gca_all, 3), ", z = ", fmt(cmp_out$z, 1), ")", collapse = "; ")`.
 #' All the BLUP comparisons are within $|z| =$
 #' `r fmt(max(abs(cmp$z[cmp$method == "blup"])), 1)`. The qualitative claims of the chapter --
 #' sparse ahead of tester at equal plots, circulant ahead of random at low $c$, a
 #' least-squares penalty that is large at low $c$ and negligible for testers -- hold in both.
-#' Interpretation. The two sweeps therefore do not agree to sampling error in every cell, and
-#' the disagreement is largest in least squares at $c = 10$ (NC II, the other exception,
-#' also has one plot per cross), where every cross has the same weight, so the least-squares estimate does not depend on
-#' the variance components at all: a difference in how the components were estimated
-#' (REML against known values) cannot explain it. The remaining differences between the two
-#' runs -- the external study's coalescent founders, linkage and finite QTL (described
-#' by the study; the validation file's V2 note mentions linkage disequilibrium among QTL),
-#' and a realised factorial against an i.i.d. draw -- are candidate explanations, none
-#' tested here, because the external run cannot be repeated from this repository.
+#' 
+#' The circulant layouts of this comparison depend on the offsets. @tbl-mating-offsets
+#' runs the two generators side by side, live, with one simulated factorial per replicate
+#' used for both layouts:
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-mating-offsets
+#| tbl-cap: "Circulant layouts at $c = 5$ and $c = 10$ built with the package default (`span = n`) and with the external study's offsets (`span = n - 1`): 200 x 200, 2,000 plots, known components, 20 replicates with one factorial drawn per replicate and used for both layouts (seed 77). `components` is the number of connected components of the bipartite graph, `lambda2` the second-smallest eigenvalue of its Laplacian (algebraic connectivity); `ls` and `blup` are mean all-lines GCA accuracies."
+lay <- data.frame(c = rep(c(5, 10), each = 2), span = rep(c(n, n - 1), 2))
+lay$design <- sprintf("circulant c=%d, span = %s", lay$c, ifelse(lay$span == n, "n", "n - 1"))
+alg_conn <- function(p) {   # second-smallest Laplacian eigenvalue of the line graph
+  A <- matrix(0, 2 * n, 2 * n); A[cbind(p$parent1, n + p$parent2)] <- 1; A <- A + t(A)
+  keep <- rowSums(A) > 0; A <- A[keep, keep]   # lines with no cross are dropped
+  sort(eigen(diag(rowSums(A)) - A, symmetric = TRUE, only.values = TRUE)$values)[2]
+}
+plans_off <- Map(function(cc, sp) design_circulant(n, n, cc, span = sp), lay$c, lay$span)
+lay$components <- sapply(plans_off, function(p) design_diagnostics(p, n, n)$components)
+lay$lambda2    <- sapply(plans_off, alg_conn)
+set.seed(77)
+off_acc <- do.call(rbind, lapply(1:20, function(rp) {
+  tr <- simulate_factorial(n, n, vc$A, vc$B, vc$S)
+  do.call(rbind, lapply(seq_along(plans_off), function(i) {
+    p <- simulate_cross_means(design_reps(plans_off[[i]], 2000), tr, s2e)
+    a <- sapply(c("ls", "blup"), function(m) {
+      f <- fit_gca(p, n, n, vc$A, vc$B, vc$S, s2e, m)
+      mean(c(cor(f$gA, tr$gA), cor(f$gB, tr$gB)))
+    })
+    data.frame(rep = rp, i = i, ls = a[["ls"]], blup = a[["blup"]])
+  }))
+}))
+lay$ls   <- as.vector(tapply(off_acc$ls,   off_acc$i, mean))
+lay$blup <- as.vector(tapply(off_acc$blup, off_acc$i, mean))
+# paired difference, external offsets minus default, for each c and method
+pair_d <- function(cc, m) {
+  d <- off_acc[[m]][off_acc$i == which(lay$c == cc & lay$span == n - 1)] -
+       off_acc[[m]][off_acc$i == which(lay$c == cc & lay$span == n)]
+  c(diff = mean(d), se = sd(d) / sqrt(length(d)))
+}
+pd <- sapply(list(ls5 = c(5, "ls"), ls10 = c(10, "ls"), blup5 = c(5, "blup"), blup10 = c(10, "blup")),
+             function(a) pair_d(as.numeric(a[1]), a[2]))
+# random sparse layouts of the same c: median over 10 draws, same connectivity measure
+set.seed(5)
+lam_rand <- sapply(c(5, 10), function(cc) median(replicate(10, alg_conn(design_random_sparse(n, n, cc)))))
+# Pooled paired contrast: per replicate, the mean of the c = 5 and c = 10 LS differences. The
+# guard is on its z and not on the sign of a single mean, which at c = 5 flips with the seed
+# (stored seed runs below); the layout results (components, lambda2) do not depend on the seed.
+d_ls <- function(cc) off_acc$ls[off_acc$i == which(lay$c == cc & lay$span == n - 1)] -
+                     off_acc$ls[off_acc$i == which(lay$c == cc & lay$span == n)]
+d_pool <- (d_ls(5) + d_ls(10)) / 2
+z_pool <- mean(d_pool) / (sd(d_pool) / sqrt(length(d_pool)))
+z_c5 <- pd["diff", "ls5"] / pd["se", "ls5"]; z_c10 <- pd["diff", "ls10"] / pd["se", "ls10"]
+# The same design under seeds 1-12 and 77, from `regenerate.R mating_offsets` (stored, not re-run here).
+offs <- read.csv(book_data("mating_offsets_seeds.csv"))
+stopifnot(isTRUE(all.equal(offs$diff_c5[offs$seed == 77], unname(pd["diff", "ls5"]))),
+          isTRUE(all.equal(offs$z_pooled[offs$seed == 77], z_pool)),
+          lay$lambda2[2] > lay$lambda2[1], lay$lambda2[4] > lay$lambda2[3],
+          all(lay$components == 1), lam_rand[1] > max(lay$lambda2[lay$c == 5]),
+          lam_rand[2] > max(lay$lambda2[lay$c == 10]), z_pool > 2, all(offs$z_pooled > 2))
+fmt(lay[, c("design", "components", "lambda2", "ls", "blup")], 3)
+
+#' 
+#' Result. Both layouts at each $c$ are a single component with $c$ crosses per line. With
+#' the external offsets the least-squares accuracy is higher by
+#' `r fmt(pd["diff", "ls5"], 3)` (s.e. `r fmt(pd["se", "ls5"], 3)`, paired over 20
+#' replicates, z = `r fmt(z_c5, 1)`) at $c = 5$ and by `r fmt(pd["diff", "ls10"], 3)`
+#' (`r fmt(pd["se", "ls10"], 3)`, z = `r fmt(z_c10, 1)`) at $c = 10$, at this one seed (77). The
+#' $c = 5$ contrast is `r if (z_c5 < 3) "below" else "not below"` this chapter's bar of $z > 3$ and
+#' does not stand alone. The pooled contrast, the mean of the two differences in each replicate, has
+#' z = `r fmt(z_pool, 1)`, and the chunk asserts that it exceeds 2. That guard of 2 was set after the thirteen seed values
+#' below had been seen; it is a threshold, not a bound fixed beforehand, and it does not guarantee
+#' that a seed not run passes. The $c = 5$
+#' difference depends on the seed: the same paired design under seeds 1 to 12 and 77
+#' (`mating_offsets_seeds.csv`, produced by `regenerate.R mating_offsets` and stored, not re-run at
+#' render) gives a $c = 5$ difference from `r sprintf("%+.4f", min(offs$diff_c5))` to
+#' `r sprintf("%+.4f", max(offs$diff_c5))`, with z above 3 at `r sum(offs$z_c5 > 3)` of
+#' `r nrow(offs)` seeds and positive at `r sum(offs$diff_c5 > 0)`; a $c = 10$ difference from
+#' `r sprintf("%+.3f", min(offs$diff_c10))` to `r sprintf("%+.3f", max(offs$diff_c10))`, with z above 3 at
+#' `r sum(offs$z_c10 > 3)` of `r nrow(offs)`; and a pooled z from `r fmt(min(offs$z_pooled), 2)` to
+#' `r fmt(max(offs$z_pooled), 2)`, above 2 at each of those thirteen seeds, the seeds from which the guard was chosen. A check outside
+#' this chapter's data, run in review on eleven further seeds, also gave pooled z above 2. Under BLUP the differences at this seed are
+#' `r fmt(pd["diff", "blup5"], 3)` (`r fmt(pd["se", "blup5"], 3)`) and
+#' `r fmt(pd["diff", "blup10"], 3)` (`r fmt(pd["se", "blup10"], 3)`). The algebraic
+#' connectivity of the circulant layouts is `r fmt(min(lay$lambda2), 3)` to
+#' `r fmt(max(lay$lambda2), 3)`, against `r fmt(lam_rand[1], 2)` and `r fmt(lam_rand[2], 2)`
+#' for the median of 10 random sparse draws (lines without a cross dropped) at $c = 5$ and
+#' $c = 10$. Interpretation. One connected
+#' component is necessary for least-squares contrasts across the design and does not
+#' make them precise; the layout, here the offsets, matters for least squares, and BLUP
+#' largely absorbs it. The inference rests on the pooled contrast and on $c = 10$, not on
+#' the printed $c = 5$ value; at $c = 5$ the size of the effect is not resolved by 20
+#' replicates at one seed, and the thirteen seeds are thirteen replicate sets drawn from the
+#' same i.i.d. model and the same two layouts, not thirteen different pools. With the external offsets the circulant $c = 10$ cell of
+#' @tbl-mating-reproduce agrees with the cached sweep, so for that cell the layout and
+#' not the estimation or the founders was the explanation. Algebraic connectivity orders the
+#' layouts as least-squares accuracy does at this seed -- circulant with the default offsets, then
+#' with the external offsets, then random sparse, at each $c$ (cached least-squares
+#' accuracy of random sparse
+#' `r fmt(lz("random sparse c=5")$acc_gca_all, 3)` and `r fmt(lz("random sparse c=10")$acc_gca_all, 3)`
+#' against `r fmt(lz("circulant c=5")$acc_gca_all, 3)` and `r fmt(lz("circulant c=10")$acc_gca_all, 3)`
+#' for circulant) -- but not as BLUP does, where the cached circulant layouts are ahead of
+#' random ones (@tbl-mating-matched-c); no single connectivity summary accounts for
+#' both estimators. What limits
+#' this: 20 replicates on one simulated pair of pools and one budget, two values of
+#' $c$, and 10 random draws for the connectivity of the random layouts.
+#' 
+#' The one comparison of @tbl-mating-reproduce that remains outside $|z| < 3$ is NC II by
+#' least squares. There every cross has one plot, so every cross has the same weight and
+#' the least-squares estimate does not depend on the variance components at all: a
+#' difference in how the components were estimated (REML against known values) cannot
+#' explain it. The remaining differences between the two runs are the external study's
+#' coalescent founders, linkage and a finite number of quantitative trait loci (QTL) (described by the study; the validation
+#' file's V2 note mentions linkage disequilibrium among QTL), a realised factorial against
+#' an i.i.d. draw, and the NC II assignment of lines to blocks, which the study generated
+#' once (the replicate-unit assumption below) where the in-repo sweep draws a new factorial in
+#' each replicate. These are candidate explanations, none tested here, because the external run
+#' cannot be repeated from this repository.
 #' 
 #' **Assumptions, stated in the chapter rather than a footnote.**
 #' 
-#' - **Thirty replicates per cell.** Every row of the cached sweep has `n_rep` =
-#'   `r unique(sm$n_rep)`. Whether a cached replicate is a new founder set or new
-#'   phenotypes on one founder set is not recorded in this repository, and the z-scores of
-#'   this chapter are unpaired (@tbl-mating-h2h, @tbl-mating-matched-c, @tbl-mating-gblup);
+#' - **Thirty replicates per cell, one founder set.** Every row of the cached sweep has `n_rep` =
+#'   `r unique(sm$n_rep)`. The cached files do not record what a replicate is. The
+#'   study's own scripts, which are not in this repository, state it: one founder set per
+#'   run, so the true GCA of the lines is the same in all replicates of a cell and across
+#'   cells; a replicate is new plot errors and, for the random sparse, relationship-guided,
+#'   line-subset and random-tester designs, a new draw of the layout; the circulant, NC II
+#'   and A-optimal layouts are generated once per cell and reused in all 30 replicates, so
+#'   their standard errors are phenotypic only. The in-repo core sweep draws a new factorial
+#'   and, for random sparse, a new layout in every replicate, so its standard errors include
+#'   the sampling of the truth and are not the same quantity as the cached ones. The z-scores
+#'   of this chapter are unpaired (@tbl-mating-h2h, @tbl-mating-matched-c, @tbl-mating-gblup);
 #'   they are conservative if arms share the replicate's truth. The standard error of a cell
 #'   mean ranges from `r fmt(min(sm$se_acc_gca_all), 4)` to `r fmt(max(sm$se_acc_gca_all), 3)`
 #'   (median `r fmt(median(sm$se_acc_gca_all), 4)`), so a fixed width in correlation points is not a
-#'   threshold: this chapter calls a difference resolved when its unpaired z exceeds 3, and
-#'   says where one does not. The single cached run is the unit; none of the cross-budget or
+#'   threshold: this chapter calls a difference resolved when its unpaired z exceeds 3, a
+#'   reporting convention of the cached study and not a significance level adjusted for the
+#'   many comparisons made, several of them on cells chosen because they were the best, and
+#'   says where one does not. The single cached run is the unit: none of the cross-budget or
 #'   cross-design results is replicated across founder sets.
 #' - **One trait, one marker density** (1,000 markers, as described by the `sparsex`
 #'   study; not checkable here), no epistasis, no selection during line development, no
 #'   spatial trend, no missing plots.
-#' - **Genotype x location is folded into plot error.** An extra location and an extra
+#' - **Genotype x location (G x L) is folded into plot error.** An extra location and an extra
 #'   replicate are treated as equivalent, which is exact under that assumption and
 #'   optimistic when G x L variance is large. @sec-sparse did not compare a location
 #'   with a replicate. With G x L in the model, its result 2 (@sec-sparse-results)
@@ -1650,8 +2046,13 @@ fmt(rep_tab, 3)
 #'   locations, 2 to 10, raised accuracy: once G x L exists, the number of
 #'   environments a trial samples matters, which this assumption cannot represent.
 #' - **Unrelated candidate panel.** The DH lines come from two pools described by the
-#'   `sparsex` study as diverged for 100 generations, with no family structure; this is a
+#'   `sparsex` study as diverged for 100 generations, with no family structure, and
+#'   the T0 values come from designs with 50 or 100 crossed lines per pool; each is a
 #'   candidate reason for the low genomic T0 accuracy, not a tested one.
+#' - **Selection size of the frontier.** The cached optimiser selects 20 lines per pool among
+#'   the lines tested, which fixes the selection intensity $i$ of its response
+#'   $R$ at each $n_{\text{test}}$; the ordering of $c$ and of $n_{\text{test}}$ along the
+#'   frontier is conditional on that number.
 #' - **Placeholder costs.** Every level in `cross_cost_par()`.
 #' - **Integer budgets.** Replication is `floor(plots / crosses)` capped at three, with
 #'   the remainder spread at random, so "budget" is not a continuous axis: a one-tester
@@ -1669,22 +2070,32 @@ fmt(rep_tab, 3)
 #' @sec-advanced take the values of the whole $A \times B$ factorial as known. A sparse
 #' plan fields `r fmt(100 * min(bl$n_crosses[bl$family %in% c("tester", sparse_fam, "nc2")]) / n^2, 1)` to
 #' `r fmt(100 * max(bl$n_crosses[bl$family %in% c("tester", sparse_fam, "nc2")]) / n^2, 1)` % of it,
-#' so the rest are predictions, with the accuracies measured here (all-lines GCA accuracy
-#' from `r fmt(min(bl$acc_gca_all[bl$n_linesA_tested == 200]), 2)` to
+#' so the rest are predictions. What this chapter measured is the accuracy of the GCA of
+#' *lines*: all-lines GCA accuracy from
+#' `r fmt(min(bl$acc_gca_all[bl$n_linesA_tested == 200]), 2)` to
 #' `r fmt(max(bl$acc_gca_all[bl$n_linesA_tested == 200]), 2)` across the 200-line designs at the
-#' three budgets; genomic accuracy for hybrids of untested lines, T0, about
-#' `r fmt(mean(gb$T0[grepl("^50 lines.*cdmean", gb$design)]), 2)`). Which values a sparse plan
-#' passes on for the unfielded cells -- the GCA sum without SCA, or a genomic prediction --
-#' is a choice this chapter does not make, and none of the selection problems of that part
-#' accounts for the prediction error; @sec-genomic-prediction and the Finding 5 of @sec-choosing-error
-#' are where the two meet.
+#' three budgets. That is a correlation over lines, not the accuracy of the hybrid values the
+#' selection problems consume. The cached run reports a hybrid-level accuracy only as T2,
+#' T1 and T0, for one run: for hybrids with both parents crossed (T2), phenotypic BLUP
+#' reached `r f2(t2_blup[1])` to `r f2(t2_blup[2])` across the 200-line designs at 2,000 plots
+#' (`r f2(min(bl$acc_T2[bl$budget_plots == 2000 & bl$family != "tester" & bl$n_linesA_tested == 200]))`
+#' to `r f2(max(bl$acc_T2[bl$budget_plots == 2000 & bl$family != "tester" & bl$n_linesA_tested == 200]))`
+#' without the tester designs); the 200-line designs have no hybrid with two uncrossed
+#' parents, so no T0 value exists for them. The only T0 values are the genomic ones of the
+#' designs that leave lines out, `r f2(t0_rng[1])` to `r f2(t0_rng[2])` (@tbl-mating-gblup),
+#' and they come from designs with 50 or 100 crossed lines per pool, a smaller training set
+#' than that of the 200-line designs above. Which values a sparse plan passes on for the unfielded
+#' cells -- the GCA sum without SCA, or a genomic prediction -- is a choice this chapter does
+#' not make, and none of the selection problems of that part accounts for the prediction
+#' error; @sec-genomic-prediction and Finding 5 of @sec-choosing-error are where the two meet.
 #' 
 #' **A hypothesis, not a result: the diversity of the line set.** The crossing plan decides
 #' which lines are seen. A design that fields 50 lines per pool selected by CDmean ranks
 #' those 50, so the next cycle's parents may in practice come from them, and a loss of gene
 #' diversity of the kind that @sec-stages tracks across the pipeline would then start at the
-#' choice of lines (line selection, stage S3 of @tbl-hp-stages, which @sec-stages already
-#' measures), not at the later selection of hybrids. No diversity metric of a design --
+#' choice of lines (a line choice before testing, which takes the place of stage S3 of
+#' @tbl-hp-stages in the pipeline but on a relationship criterion and not on what a line shows
+#' per se, which the S3 of @sec-stages does not cover), not at the later selection of hybrids. No diversity metric of a design --
 #' $GD$, $\theta$, alleles retained -- is computed in this chapter, so this is the book's
 #' subject offered as a question about nursery plans, not a finding of the sweep. A
 #' sparse factorial that crosses every candidate keeps every candidate line in the field,
@@ -1704,6 +2115,6 @@ fmt(rep_tab, 3)
 #' come from the cached `sparsex` study (@sec-mating-reproduce), not from that chapter.
 #' @sec-cycles evaluates every $A \times B$ hybrid in each cycle and has no crossing
 #' design: how a design chosen once behaves while the pools drift is not tested there, and
-#' not in this book. The contributions of @sec-ocs attach to hybrids; the literature on
+#' not in this book. The contributions of @sec-ocs (a vector $\mathbf c$, unrelated to the crosses per line $c$ here) attach to hybrids; the literature on
 #' optimal cross selection [@gorjanc2018] concerns within-pool crosses, and nothing in this
 #' book implements it.

@@ -26,10 +26,16 @@ express both. The decomposition is exact for any partition:
 `theta_T = sum_p w_p^2 theta_pp + sum over p != q of w_p w_q theta_pq`.
 }
 \details{
-Two incompatible `F_ST` definitions are both in common use and can differ by
-roughly twofold on identical data. Wright/Nei-style takes between-pool
-coancestry as the reference, `(theta_w - theta_B) / (1 - theta_B)`; Nei's
-`G_ST` takes the pooled-frequency total, `(theta_w - theta_T) / (1 - theta_T)`.
-Because `theta_T > theta_B` whenever the pools differ, `G_ST` is always the
-smaller. Both are returned; report which one you used.
+Two statistics computed from the same coancestry matrix can both be written
+`F_ST` and differ by up to a factor of two (equal pool weights: ratio
+`2 - F^btw_ST`, in `[1, 2]`). `Gst_Nei = (theta_w - theta_T) / (1 - theta_T)`
+is the book's `F_ST = GD_BS / GD_T` (Nei's `G_ST` with plug-in gene
+diversities; Caballero & Toro 2002 give the coancestry form).
+`Fst_Wright = (theta_w - theta_B) / (1 - theta_B)` is referenced to the
+coancestry between pools (`F^btw_ST`); "Wright" is the code's label, not a
+claim that a published value was computed this way. Because
+`theta_T > theta_B` whenever the pools differ, `Gst_Nei` is the smaller.
+Both are returned; report which one you used. `theta_B` here is the
+between-pool coancestry (`theta_AB` in the book, see `tbl-stages-key`), not
+the pool-B within coancestry `theta_B` of [theta_pools].
 }

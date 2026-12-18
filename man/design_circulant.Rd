@@ -4,12 +4,14 @@
 \alias{design_circulant}
 \title{Circulant (round-robin) sparse factorial}
 \usage{
-design_circulant(nA, nB, c)
+design_circulant(nA, nB, c, span = nB)
 }
 \arguments{
 \item{nA, nB}{Number of candidate lines in pool A and pool B.}
 
 \item{c}{Crosses per line.}
+
+\item{span}{Upper end of the offset grid (`nB` or `nB - 1`, see Details).}
 }
 \value{
 A data.frame with integer columns `parent1` (pool A) and `parent2`
@@ -17,11 +19,19 @@ A data.frame with integer columns `parent1` (pool A) and `parent2`
 }
 \description{
 Pool-A line `i` is crossed to pool-B lines `(i - 1 + o) mod nB + 1` for `c`
-offsets `o` spread over `0..nB-1`. With `nA == nB` every line in both pools
-has exactly `c` crosses. The bipartite graph is connected when
-`gcd(nB, differences of the offsets) == 1`; the last offset is nudged until
-that holds. The bipartite analogue of the circulant partial diallel of
-Kempthorne and Curnow (1961).
+offsets `o = round(seq(0, span, length.out = c + 1))[1:c]`. With
+`nA == nB` every line in both pools has exactly `c` crosses. The bipartite
+graph is connected when `gcd(nB, differences of the offsets) == 1`; the last
+offset is nudged until that holds. The bipartite analogue of the circulant
+partial diallel of Kempthorne and Curnow (1961).
+}
+\details{
+The default `span = nB` spaces the offsets exactly evenly around the cycle,
+which makes `gcd` fail whenever `c` divides `nB` (e.g. `nB = 200`, `c = 5,
+10`) and the nudge then joins `nB / c` near-complete blocks by one cross per
+line. `span = nB - 1` is the generator of the external `sparsex` study behind
+the cached `mating_*` data of chapter 04e, which needs no nudge there; the
+two differ for most `c >= 3` and coincide at `c = 2`.
 }
 \examples{
 p <- design_circulant(20, 20, c = 3)

@@ -13,13 +13,18 @@ usefulness_criterion(mu_cross, sigma_dh, i = 1.755, h = 0.6)
 
 \item{i}{Selection intensity, see [sel_intensity].}
 
-\item{h}{Square root of heritability on the unit selected.}
+\item{h}{Accuracy `r` with which the criterion predicts the value of a DH
+line. In Schnell & Utz (1975) and Lehermeier et al. (2017) the factor is
+the square root of the heritability of the unit selected, which equals
+the accuracy only for selection on the phenotypic value of that unit.
+The default `0.6` is an illustrative value, not an estimate.}
 }
 \value{
 A numeric vector.
 }
 \description{
-`UC = mu + i h sigma` (Schnell & Utz 1975). This applies at the DH stage,
+`UC = mu + i h sigma` (Schnell & Utz 1975, as in Lehermeier et al. 2017;
+the book's `UC_ab = mu_ab + i h sigma_DH(a, b)`). This applies at the DH stage,
 where the cross is still segregating. It does **not** apply to hybrid mining:
 the F1 of two fixed inbreds has zero progeny variance, so the variance term
 vanishes and only the mean and inter-hybrid complementarity remain.

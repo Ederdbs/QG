@@ -1,0 +1,51 @@
+# 08-pipeline-stages -- reference check, round 2, iteration 1
+
+File: book/08-pipeline-stages.qmd (976 lines). Bib: book/references.bib. Read-only; only this report written.
+
+## Citation inventory
+Bibliographic keys cited in the chapter, all of which resolve in references.bib:
+balding1995 (l.44, bib l.1868), caballero2002 (l.125, 161; bib l.66), nei1973 (l.160; bib l.58), kadoumi2025 (l.307; bib l.1489), lehermeier2017 (l.427; bib l.962).
+No unresolved `@key`. The round-1 form defect (Kadoumi typed as plain text) is FIXED: l.307 now reads `@kadoumi2025`. Comstock 1949 is not cited in this chapter.
+The other `@` tokens are `@sec-/@eq-/@tbl-/@fig-` cross-references, outside this check.
+
+## Findings
+
+- 08-B1 | l.160 | Nei's G_ST = (H_T - H_S)/H_T [@nei1973] | STATUS: UNVERIFIED (full text not reached); metadata OK.
+  Metadata: Crossref + PubMed (PMID 4519626, PMC427228): Nei M, "Analysis of Gene Diversity in Subdivided Populations", PNAS 70(12):3321-3323, Dec 1973, DOI 10.1073/pnas.70.12.3321. Matches the bib. No correction/retraction (update-to empty).
+  Attribution: ABSTRACT only ("Measures of the absolute and relative magnitudes of gene differentiation among subpopulations are also proposed"). PMC returns no full text (scanned PDF); the pdf URL returned an HTML page, not a PDF, so I stopped there. The formula G_ST = D_ST/H_T = (H_T - H_S)/H_T is the standard reading of that paper, but I did not see it on the page. Where looked: PubMed/PMC (abstract), Crossref, pmc.ncbi.nlm.nih.gov PDF link (no usable file). No login page involved.
+
+- 08-B2 | l.124-125, 160-161 | partition of gene diversity "after @caballero2002"; "@caballero2002 give the partition in coancestry form" | STATUS: OK. Evidence FULL TEXT (local PDF reference/papers/Analysis_of_genetic_diversity_for_the_management_o.pdf, p. 290-291).
+  Eq. 6: "F_ST = (f~ - f-)/(1 - f-)" ; Eq. 7: "(1 - f-) = (1 - s~) + (s~ - f~) + (f~ - f-)", with "GD_WI = (1 - s~), GD_BI = (s~ - f~) ... GD_WS = (1 - f~) ... GD_BS = (f~ - f-)"; Eq. 8: "GD_BS / GD_T = F_ST".
+  This matches the chapter: GD_BS = theta_w - theta_T (l.134-135), F_ST = GD_BS/GD_T = (theta_w - theta_T)/(1 - theta_T) (eq-stages-fst), GD_WS = 1 - theta_w, and the remark that GD_BI replaces GD_WS for inbred lines (GD_WI = 0). Metadata: Crossref DOI 10.1023/A:1019956205473 resolves to Caballero & Toro, Conserv Genet 3(3):289-299, 2002. OK. Note the chapter's weights varpi_p = n_p/L are the census weights N_i/N_T of the paper.
+  Note: the chapter's identification F_ST = H_T-form G_ST rests on C&T Eq. 8 (F_ST = GD_BS/GD_T) plus Nei (08-B1); the bridge is consistent with the paper.
+
+- 08-B3 | l.44 | "Balding-Nichols parameter [@balding1995]" for the simulation parameter `fst` | STATUS: OK at ABSTRACT level (low risk).
+  PubMed PMID 7607457, DOI 10.1007/BF01441146: Balding DJ, Nichols RA, Genetica 96(1-2):3-12, 1995, title and authors match the bib. Abstract: probabilities "expressed in terms of a single parameter" of population differentiation / coancestry. The chapter claims only the name of the differentiation parameter, not an equation, so ABSTRACT suffices. Full text not read. No correction.
+
+- 08-B4 | l.307-314 | Kadoumi et al. 2025: "forty years of one commercial European dent maize programme ... differentiation between heterotic groups increased while intragroup diversity decreased"; parenthetical "between-group Hamming distance fell slightly while F_ST rose, the within-group decline sits in one group that merged others, and the authors can only speculate about selection as the cause" | STATUS: OK except one overstatement (below). Evidence FULL TEXT (Springer open-access page https://link.springer.com/article/10.1007/s00122-025-05008-5, no login) and Crossref abstract.
+  Metadata: Crossref DOI resolves to Kadoumi, Heslot, Henriot, Murigneux, Berton, Moreau, Charcosset; TAG 138(9):233, 30 Aug 2025. Matches the bib. No retraction/correction found in Crossref.
+  Verified quotes. Abstract: "Forty years of breeding data and 84,000 genotypes were used"; "Differentiation between heterotic groups ... increased over time. Consistently, intragroup diversity decreased over time"; "The main cause of diversity loss germplasm-wide was the merging and genetic homogenization of the ancestral Iodent and Lancaster groups into the modern Non-Stiff Stalk heterotic group." Results: "pairwise between-group Hamming distance for the SS-NSS genotypes was not in accordance with the F_ST results and sustained a small decrease between era 0 and era 4, with a change of -2.33% and an average distance of 0.419." Discussion: "Without considering phenotypic information, we can only speculate that observed increased divergence between heterotic groups ... could originate from the effects of selection ...". The "can only speculate" wording is the authors' own.
+  Overstatement: "the within-group decline sits in one group" (l.311). The abstract/key message says "genetic diversity within both groups declined", and Table 3 text gives within-group Hamming loss of 16.1% in NSS (0.379 -> 0.318) and 1.4% in SS. Suggest "sits mostly in the NSS group (16.1% against 1.4% in SS, Hamming)". Minor; the 0.430 -> 0.420 figures are in ch. 00 (not re-checked here; the paper gives 0.419 and -2.33%, so check 00's 0.420 against 0.419 in its own review).
+  Also note the key message uses "highlighting the impact of long-term selection", whereas the discussion says only speculation; the chapter follows the discussion, which is the more cautious and correct reading.
+
+- 08-B5 | l.426-428 | "@lehermeier2017 give the criterion with a progeny variance predicted from markers" and UC = mu + i h sigma | STATUS: OK; one nuance. Evidence FULL TEXT (PMC5714471 page, no login).
+  Metadata: PubMed PMID 29038144, DOI 10.1534/genetics.117.300403: Lehermeier C, Teyssedre S, Schon C-C, Genetics 207(4):1651-1661, Dec 2017. Matches the bib. No correction.
+  Quote (Intro): "Following Schnell and Utz (1975), the 'usefulness' of a cross is defined as the trait mean of a defined upper fraction of its progeny, and can be derived as the expected cross mean plus the expected selection gain as a function of the selection intensity, square-root of the trait heritability, and the genetic standard deviation of the cross." Abstract: variance predicted "based on Markov chain Monte Carlo samples of marker effects from a whole-genome regression model".
+  Nuance: in the source, h is the square root of heritability. The chapter redefines h as "the accuracy with which the criterion predicts the value of a DH line (the r of that equation)" and says h = 0.6 is chosen for illustration. That is a book-side reinterpretation, not attributed to Lehermeier, so not a false attribution; but add "(the square root of heritability in Schnell and Utz 1975 and Lehermeier et al.)" or the reader will think the chapter's h is theirs.
+  The chapter states honestly that Schnell and Utz (1975) is not in the bib and was not checked. I confirm from Lehermeier's text that the criterion is attributed to Schnell & Utz (1975); the primary entry is still absent from references.bib (grep "schnell" finds only an unrelated Schnelle). Not retrieved by me (UNVERIFIED as a source; no DOI looked up). Proposal: add Schnell FW, Utz HF (1975) "F1-Leistung und Elternwahl in der Zuchtung von Selbstbefruchtern", Ber. Arbeitstagung Arbeitsgemeinschaft Saatzuchtleiter, Gumpenstein, Austria, pp. 243-248 (citation as quoted in secondary literature; I did not open it, so treat as UNVERIFIED).
+
+- 08-B6 | l.455-457 | "Ranking crosses by marker distance has the argument that more distant parents segregate for more loci" | STATUS: MISSING SOURCE (soft, qualitative).
+  Supported in general terms by Lehermeier 2017 Intro (full text): "Earlier attempts used the phenotypic distance (Utz et al. 2001), and since the availability of markers the molecular distance of parental lines, to predict [progeny variance]". Propose `[@lehermeier2017]` there; the claim is the chapter's own framing of the practice and carries no number.
+
+- 08-B7 | l.157-170 | claims about other reports' F_ST ("this chapter does not establish that any published value was computed this way") | STATUS: OK as written. The chapter deliberately makes no published-threshold claim, and the cached figure caption disowns the figure's "both in common use"/"published threshold" wording. Round-1 B2 and B3 (plain "Wright's F_ST", "textbook 2.063") no longer appear in the chapter (grep for 2.06, textbook, Wright finds only the code label `Fst_Wright`, which the text calls the code's label). Resolved by removal.
+
+- 08-B8 | whole chapter | numeric results (ledger, Trap 4 correlations, fst_definitions ratios 1.96 to 1.59) | STATUS: not a literature claim; they come from cached files `book/data/*.csv` of an external study, openly declared as such in the chapter (l.53-61). Left to the numerical reviewer.
+
+## Round-1 findings status
+B1 (Kadoumi as plain text): fixed. B2 (F_ST/G_ST sources): nei1973 and caballero2002 now cited. B3 (2.063 unsourced): claim removed. B4 (UC without source): lehermeier2017 cited, Schnell & Utz disclosed as absent. B5 (soft practice claims): reworded; one soft claim remains (08-B6). B6: unchanged, not a literature claim.
+
+## Where I looked
+Local: chapter, references.bib, reference/papers/Analysis_of_genetic_diversity...pdf (pdftotext, Eq. 6-8 read). PubMed/PMC: metadata and abstracts for Nei (PMC427228, no full text), Balding & Nichols (PMID 7607457), Lehermeier (full text via PMC HTML, PMC5714471). Web: Crossref API for all five DOIs; Springer open-access page of Kadoumi 2025 (full text read, no sign-in). A PMC PDF link for Nei returned an HTML page instead of a PDF; I stopped there (NOT VERIFIED at full text).
+
+## Tally
+5 citations checked (balding1995, nei1973, caballero2002, kadoumi2025, lehermeier2017). Metadata verified: 5/5 (Crossref and/or PubMed). Attribution: FULL TEXT 3 (caballero2002 local PDF, kadoumi2025, lehermeier2017); ABSTRACT 2 (balding1995 OK; nei1973 UNVERIFIED for the formula). 0 unresolved keys. Findings requiring action: 08-B4 (soften "sits in one group"), 08-B5 (h definition note, optional bib entry for Schnell & Utz), 08-B6 (optional cite). 08-B1 stays UNVERIFIED.

@@ -2,9 +2,9 @@
 #
 # The rest of the package is deliberately additive: `G` predicts trait means,
 # `f` measures diversity, and neither needs a dominance term. This file exists
-# for one reason -- the book asserts throughout that between-pool divergence is
-# "the heterosis engine, to be maintained", and that assertion is only
-# checkable with a dominance model.
+# for one reason -- the book relates heterosis to between-pool divergence
+# (GD_BS: monitored, not minimised, not a target), and that relation and its
+# conditions are only checkable with a dominance model.
 #
 # Nothing here is called by simulate_data(), stage1_simulate() or
 # stage2_select(). Adding a dominance term must not move a single number in the
@@ -68,15 +68,22 @@ heterosis_expected <- function(pA, pB, d) {
 #' unweighted version of the divergence term and the identity holds for the
 #' weighted term only.
 #'
-#' Read the second term as a *bonus* and you will draw the wrong conclusion.
-#' `pA` and `pB` drifting apart from a common ancestral `p` are independent, so
-#' `E[pA pB] = p^2` and the expected total is `2 p (1 - p)` -- **invariant to
-#' fst**. Every unit of divergence gained is paid for, one for one, out of the
-#' shared term. Neutral divergence buys no heterosis at all.
+#' Do not read the second term as a *bonus*. The total is the expected dominance
+#' value of the F1, that is heterosis over the *inbred* mid-parent. If `pA` and
+#' `pB` drift apart independently from a common ancestral `p`, then
+#' `E[pA pB] = p^2` and, for a `d` independent of the frequencies, the expected
+#' total per locus is `2 d p (1 - p)` -- **invariant to fst**: in expectation
+#' what the divergence term gains the shared term loses. The invariance belongs
+#' to that comparator. Over the mid-parent of two random-mating pools (equally,
+#' over the mean of the within-pool crosses) the excess is
+#' `sum_k d_k (pA_k - pB_k)^2`, twice the divergence term, which for positive
+#' `d` does rise in expectation under neutral divergence.
 #'
-#' What buys heterosis is divergence that lands *on the dominance loci*: the
-#' total moves with the alignment between `d` and `(pA - pB)^2`, not with how
-#' far apart the pools are. Both claims are asserted in `test-dominance.R`.
+#' At fixed pool frequencies the total also depends on which loci carry which
+#' `d_k`: it is ordered by the covariance over loci between `d` and the F1
+#' heterozygosity `pA + pB - 2 pA pB`, of which the covariance between `d` and
+#' `(pA - pB)^2` is one part. `test-dominance.R` checks the neutral trade-off
+#' and an example of the dependence on placement.
 #'
 #' @inheritParams heterosis_expected
 #' @return A named numeric vector: `shared`, `divergence`, and their `total`.
@@ -104,14 +111,16 @@ heterosis_partition <- function(pA, pB, d) {
 #' quantity seen from two sides, which is why this function takes the same `d`
 #' the heterosis functions take and needs nothing new.
 #'
-#' Do **not** read this as the current-cycle price of the diversity budget. It
-#' is tempting to, and the algebra says otherwise. A fully inbred line has no
-#' heterozygous loci, so its dominance contribution is exactly zero whatever the
-#' pool's allele frequencies are: `heterosis_value()` of a homozygous line
-#' returns 0 by construction. In a programme whose parents are inbred lines the
-#' depression is therefore a *constant*, paid in full the moment the lines were
-#' made, and it does not vary with how much gene diversity the pool has since
-#' lost. It is the same fact that makes `GD_WI` exactly zero in [gd_partition].
+#' Do **not** read this as the current-cycle price of the diversity budget. A
+#' fully inbred line has no heterozygous loci, so its dominance contribution is
+#' exactly zero whatever the pool's allele frequencies are: `heterosis_value()`
+#' of a homozygous line returns 0 by construction. It is the same fact that makes
+#' `GD_WI` exactly zero in [gd_partition]. This value is the gap between a
+#' hypothetical random-mating pool and its inbred derivatives, and it shrinks as
+#' the `p q` shrink; in a programme with inbred parents nothing stands at the
+#' random-mating end of it. None of this says what a diversity loss does to the
+#' heterosis of the hybrids, which depends on the frequencies and the pairing of
+#' the selected parents.
 #'
 #' Where `F_coef` between 0 and 1 is the live quantity is line *development* --
 #' F2, F3, F4, where the population is partially inbred and the depression is
@@ -154,10 +163,12 @@ inbreeding_depression <- function(p, d, F_coef = 1) {
 #' with `gca_A = sum_k d_k (1 - 2 pB_k) du_ik`, symmetrically for `gca_B`, and
 #' `sca = -2 sum_k d_k du_ik dv_jk`. Two consequences. A line's general
 #' combining ability *for heterosis* is weighted by the **opposite** pool's
-#' frequencies, so it is tester-pool specific and carries no information at
-#' loci where that pool sits at 0.5. And specific combining ability is minus
-#' twice a `d`-weighted covariance between the two parents' centred genotypes
-#' -- the formal reason parental similarity predicts it.
+#' frequencies (all lines of that pool taken as testers), so it is tester-pool
+#' specific and a locus where that pool sits at 0.5 contributes zero to it. And
+#' specific combining ability is minus twice the `d`-weighted inner product of
+#' the two parents' centred genotypes. This is not a covariance over loci: the
+#' centring is over the lines of a pool at each locus, so a line's mean
+#' deviation over loci need not be zero.
 #'
 #' All three components have mean zero over the factorial, and `sca` is exactly
 #' the interaction residual of the two-way additive fit. An additive model of

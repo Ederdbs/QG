@@ -20,8 +20,9 @@ A probability.
 }
 \description{
 Probability that at least one line in the panel is homozygous for P2 ancestry
-at `k` loci, one per chromosome. This is the objective that keeps gaining
-from larger `N` long after diversity retained has saturated.
+at `k` loci, one per chromosome. The plants needed grow geometrically with `k`
+(closed form `log(0.05) / log(1 - ((1 - H) / 2)^k)` without distortion;
+the smallest integer `N` reaching 0.95 is its ceiling).
 }
 \seealso{
 Other F2 sizing metrics:

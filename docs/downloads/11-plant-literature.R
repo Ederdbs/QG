@@ -8,6 +8,7 @@
 #
 # Requirements: R >= 4.1 and the 'hybdiv' package (this repository's root):
 #   install.packages('remotes'); remotes::install_github('Ederdbs/QG')
+# It also calls 'knitr': install.packages(c('knitr'))
 # Run it top to bottom in an empty working directory.
 
 library(hybdiv)
@@ -769,8 +770,9 @@ knitr::kable(chk, row.names = FALSE)
 #'    contribution with a ranking by raw diversity.
 #' 4. Treat heterotic-group assignment as an uncertain input: the pool-balance
 #'    constraint is only as good as the assignment behind it.
-#' 5. Hold between-pool divergence in a band rather than maximising it (Trap 3 of
-#'    @sec-stages); the width of the band is a programme decision.
+#' 5. Do not push between-pool divergence up as a target (Trap 3 of @sec-stages);
+#'    the arguments given there are against a high value only, and no lower edge,
+#'    width or procedure for a band is established.
 #' 6. Do not conflate the diversity constraint with mean prediction. The diversity
 #'    side is a function of line usage and needs no dominance model; the mean index
 #'    needs one wherever dominance is present (a consequence of

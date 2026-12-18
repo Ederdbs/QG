@@ -37,10 +37,14 @@ Greedy solutions are also what warm-starts [sel_de]. In the book's 20-seed
 comparison at book scale, the default warm start was worth +0.139 index
 units over a cold start (a measured location effect, mechanism not
 identified); at that budget (NP 120, itermax 250, 30,000 evaluations) the DE
-still finished below the best feasible greedy plan. That is a statement about
-the budget, not about the DE: at 120,000 evaluations (NP 120, itermax 1000)
-it finished above that plan in 10 of 10 seeds, and at the default 600,000 in
-10 of 10.
+still finished below the best feasible greedy plan of the 60-value `w` sweep
+(1.4226 at the 1% budget, book scale). That is a statement about the budget,
+not about the DE: against that same 60-value plan the DE finished above it
+in 10 of 10 seeds at 120,000 evaluations (NP 120, itermax 1000) and at the
+default 600,000. The statement is scoped to the 60-value sweep: the best
+feasible greedy plan is 1.4814 with 500 values and 1.5177 with 5,000 values,
+and at 600,000 evaluations the DE mean matches the 500-value plan (5 of 10
+seeds above) and stays below the 5,000-value plan (see [sel_de]).
 }
 \seealso{
 Other selection strategies:

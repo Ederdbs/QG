@@ -26,8 +26,30 @@ test_that("a ctx without f errors instead of reading fL", {
 
 test_that("the VanRaden G sums to zero, which is why diversity uses f", {
   # With Z centered on its own population, the sum of ALL elements of G is
-  # exactly zero -> theta = 0 and Ns = infinity.
-  expect_lt(abs(sum(ctx$G)), 1e-6 * ctx$N^2)
+  # exactly zero -> theta = 0 and Ns = infinity. Bound: worst-case rounding of
+  # a sum of N^2 terms; a centring shifted by 5e-7 fails it at this scale.
+  G <- ctx[["G"]]
+  expect_lt(abs(sum(G)), ctx$N^2 * .Machine$double.eps * sum(abs(G)))
+})
+
+test_that("G on a subset is the drift of the subset from p0, not a coancestry", {
+  # sum(G[S, S]) / (2 n^2) == sum((p_S - p0)^2) / sum(p0 q0) for every S.
+  # Bound: worst-case rounding, (n^2 + m) eps times the same sum over |Z|.
+  G  <- ctx[["G"]]
+  p0 <- ctx[["p0"]]
+  Z0 <- 2 * ctx[["X"]] - matrix(2 * p0, ctx$N, ctx$m, byrow = TRUE)
+  expect_equal(G, tcrossprod(Z0) / (2 * sum(p0 * (1 - p0))), tolerance = 1e-12)
+  den <- 2 * sum(p0 * (1 - p0))
+  set.seed(5)
+  for (r in seq_len(50)) {
+    S  <- sample(ctx$N, sample(2:ctx$N, 1))
+    n  <- length(S)
+    pS <- colMeans(ctx[["X"]][S, , drop = FALSE])
+    tol_S <- (n^2 + ctx$m) * .Machine$double.eps *
+      sum(colSums(abs(Z0[S, , drop = FALSE]))^2) / den / (2 * n^2)
+    expect_lte(abs(sum(G[S, S]) / (2 * n^2) -
+                     sum((pS - p0)^2) / sum(p0 * (1 - p0))), tol_S)
+  }
 })
 
 test_that("diversity metrics read f, not G", {

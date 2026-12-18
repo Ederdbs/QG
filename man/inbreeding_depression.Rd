@@ -34,14 +34,16 @@ same pool. Heterosis on crossing and depression on inbreeding are one
 quantity seen from two sides, which is why this function takes the same `d`
 the heterosis functions take and needs nothing new.
 
-Do **not** read this as the current-cycle price of the diversity budget. It
-is tempting to, and the algebra says otherwise. A fully inbred line has no
-heterozygous loci, so its dominance contribution is exactly zero whatever the
-pool's allele frequencies are: `heterosis_value()` of a homozygous line
-returns 0 by construction. In a programme whose parents are inbred lines the
-depression is therefore a *constant*, paid in full the moment the lines were
-made, and it does not vary with how much gene diversity the pool has since
-lost. It is the same fact that makes `GD_WI` exactly zero in [gd_partition].
+Do **not** read this as the current-cycle price of the diversity budget. A
+fully inbred line has no heterozygous loci, so its dominance contribution is
+exactly zero whatever the pool's allele frequencies are: `heterosis_value()`
+of a homozygous line returns 0 by construction. It is the same fact that makes
+`GD_WI` exactly zero in [gd_partition]. This value is the gap between a
+hypothetical random-mating pool and its inbred derivatives, and it shrinks as
+the `p q` shrink; in a programme with inbred parents nothing stands at the
+random-mating end of it. None of this says what a diversity loss does to the
+heterosis of the hybrids, which depends on the frequencies and the pairing of
+the selected parents.
 
 Where `F_coef` between 0 and 1 is the live quantity is line *development* --
 F2, F3, F4, where the population is partially inbred and the depression is

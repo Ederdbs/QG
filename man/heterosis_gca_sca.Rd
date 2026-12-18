@@ -30,10 +30,12 @@ combining ability; what is bilinear in both is specific combining ability:
 with `gca_A = sum_k d_k (1 - 2 pB_k) du_ik`, symmetrically for `gca_B`, and
 `sca = -2 sum_k d_k du_ik dv_jk`. Two consequences. A line's general
 combining ability *for heterosis* is weighted by the **opposite** pool's
-frequencies, so it is tester-pool specific and carries no information at
-loci where that pool sits at 0.5. And specific combining ability is minus
-twice a `d`-weighted covariance between the two parents' centred genotypes
--- the formal reason parental similarity predicts it.
+frequencies (all lines of that pool taken as testers), so it is tester-pool
+specific and a locus where that pool sits at 0.5 contributes zero to it. And
+specific combining ability is minus twice the `d`-weighted inner product of
+the two parents' centred genotypes. This is not a covariance over loci: the
+centring is over the lines of a pool at each locus, so a line's mean
+deviation over loci need not be zero.
 
 All three components have mean zero over the factorial, and `sca` is exactly
 the interaction residual of the two-way additive fit. An additive model of

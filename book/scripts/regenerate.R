@@ -12,12 +12,14 @@
 #   f2size       the F1->F4 sizing grid (two tables; its figures are drawn live)
 #   benchmark    the metric benchmark: null, discriminatory power, frontier
 #   identity     the line-collapse identity sweep
-#   genpred      GBLUP/BayesA/BayesB accuracy sweep of Chapter 8b
+#   genpred      GBLUP/BayesA/BayesB accuracy sweep of Chapter 8b (+ the R2 = h2 refit)
+#   genpred_founders  the same sweep over 20 founder draws (Ch 8b, ~5 min)
 #   search       the advanced-selection benchmark of Chapter 10b
 #   search_exact the outer-approximation oracle alone (slowest piece)
 #   cycles       the recurrent-selection trajectories of Chapter 11b
 #   limits       genic vs realised variance, with a no-selection control (Ch 11c)
 #   mating       the phenotypic core of the mating-design sweep (Ch 4e)
+#   mating_offsets  seed dependence of the paired circulant-offsets contrast (Ch 4e, ~8 min; by name only)
 #   sparse       the phenotypic core of the sparse-testing study (Ch 4f)
 #   joint        crosses x locations at a fixed plot budget (Ch 4g)
 #   ocs_panel    how the truncation alpha moves with the marker panel, over 20
@@ -62,7 +64,7 @@ dir.create(fig_dir,  showWarnings = FALSE, recursive = TRUE)
 dir.create(out_dir,  showWarnings = FALSE, recursive = TRUE)
 
 targets <- commandArgs(trailingOnly = TRUE)
-if (!length(targets)) targets <- c("f2size", "benchmark", "identity", "genpred", "search", "cycles", "limits", "mating", "sparse", "joint", "ocs_panel", "case_study")
+if (!length(targets)) targets <- c("f2size", "benchmark", "identity", "genpred", "genpred_founders", "search", "cycles", "limits", "mating", "sparse", "joint", "ocs_panel", "case_study")
 want <- function(x) x %in% targets
 
 # --- f2size: the population-sizing grid ---------------------------------------
@@ -139,12 +141,10 @@ if (want("identity")) {
 # markers) crossed with two heritabilities, replicated over independent
 # training/candidate splits. A separate, smaller sweep checks how a BayesB fit
 # tuned to the wrong sparsity (pi far from the truth) degrades.
-if (want("genpred")) {
-  message("genpred: GBLUP/BayesA/BayesB accuracy sweep")
-  if (!requireNamespace("bWGR", quietly = TRUE))
-    stop("genpred needs the bWGR package (book Suggests): install.packages('bWGR')")
-
-  cfg <- utils::modifyList(sim_config, list(n_pool_A = 25, n_pool_B = 25, m = 2000, seed = 1))
+# genpred_world(): the population, both architectures and the two fitting
+# helpers of Chapter 8b, for founder-draw seed `seed` (1 = the chapter's own).
+genpred_world <- function(seed) {
+  cfg <- utils::modifyList(sim_config, list(n_pool_A = 25, n_pool_B = 25, m = 2000, seed = seed))
   ctx <- simulate_data(cfg)
   N <- ctx$N; M <- ctx$X * 2; G <- ctx$G
 
@@ -173,26 +173,48 @@ if (want("genpred")) {
     solve(LHS, RHS)[-1]
   }
 
-  run_once <- function(g, h2, seed, train_frac = 0.6, pi = 0.95) {
+  # R2 is the prior R2 of the two Bayes fits (0.5 in the chapter's sweep).
+  run_once <- function(g, h2, seed, train_frac = 0.6, pi = 0.95, R2 = 0.5) {
     set.seed(seed)
     e <- stats::rnorm(N, 0, sqrt((1 - h2) / h2))
     y <- g + e
     train <- sample.int(N, floor(train_frac * N)); cand <- setdiff(seq_len(N), train)
-    fitA <- bWGR::BayesA(y[train], M[train, ], it = 1500, bi = 500, df = 5, R2 = 0.5)
-    fitB <- bWGR::BayesB(y[train], M[train, ], it = 1500, bi = 500, pi = pi, df = 5, R2 = 0.5)
+    fitA <- bWGR::BayesA(y[train], M[train, ], it = 1500, bi = 500, df = 5, R2 = R2)
+    fitB <- bWGR::BayesB(y[train], M[train, ], it = 1500, bi = 500, pi = pi, df = 5, R2 = R2)
     u_hat <- gblup_hand(y, train, h2)
     data.frame(GBLUP  = stats::cor(u_hat[cand], g[cand]),
                BayesA = stats::cor(as.numeric(M[cand, ] %*% fitA$b), g[cand]),
                BayesB = stats::cor(as.numeric(M[cand, ] %*% fitB$b), g[cand]))
   }
+  list(N = N, M = M, g_poly = g_poly, g_olig = g_olig, run_once = run_once)
+}
 
-  archs <- list(polygenic = g_poly, oligogenic = g_olig)
+if (want("genpred")) {
+  message("genpred: GBLUP/BayesA/BayesB accuracy sweep")
+  if (!requireNamespace("bWGR", quietly = TRUE))
+    stop("genpred needs the bWGR package (book Suggests): install.packages('bWGR')")
+
+  w <- genpred_world(1)
+  N <- w$N; M <- w$M; g_olig <- w$g_olig; run_once <- w$run_once
+
+  archs <- list(polygenic = w$g_poly, oligogenic = g_olig)
   grid  <- expand.grid(arch = names(archs), h2 = c(0.2, 0.5), rep = 1:15)
   acc <- do.call(rbind, lapply(seq_len(nrow(grid)), function(i) {
     r <- grid[i, ]
     cbind(r, run_once(archs[[r$arch]], r$h2, seed = 1000 + i))
   }))
   write.csv(acc, file.path(data_dir, "genomic_prediction_accuracy.csv"), row.names = FALSE)
+
+  # The h2 = 0.2 cells again with the Bayes priors at R2 = h2 (the sweep above
+  # fits them at R2 = 0.5 in every cell). Same row index i, so the same seed,
+  # noise draw and split as row i of the sweep; GBLUP must reproduce exactly.
+  m2 <- which(grid$h2 == 0.2)
+  r2m <- do.call(rbind, lapply(m2, function(i) {
+    r <- grid[i, ]
+    cbind(r, run_once(archs[[r$arch]], r$h2, seed = 1000 + i, R2 = r$h2))
+  }))
+  stopifnot(isTRUE(all.equal(r2m$GBLUP, acc$GBLUP[m2], tolerance = 1e-12)))
+  write.csv(r2m, file.path(data_dir, "genomic_prediction_r2match.csv"), row.names = FALSE)
 
   # BayesB tuned to the wrong sparsity: fixed architecture (oligogenic,
   # h2 = 0.5), pi swept from far too lenient to close to the true 3/2000.
@@ -210,6 +232,28 @@ if (want("genpred")) {
   write.csv(sens, file.path(data_dir, "genomic_prediction_pi_sensitivity.csv"), row.names = FALSE)
 
   message("genpred: done")
+}
+
+# --- genpred_founders: the sweep of Chapter 8b replicated over founder draws ---
+# Unit of replication = a draw of the 50 founder lines (and, for the oligogenic
+# arm, of the three QTL and their effects): seeds 1..20, seed 1 being the
+# chapter's own population. 3 random 60/40 splits per cell and founder; the
+# chapter analyses the founder means, so the splits do not enter as replicates.
+if (want("genpred_founders")) {
+  message("genpred_founders: sweep over 20 founder draws (~5 min)")
+  if (!requireNamespace("bWGR", quietly = TRUE))
+    stop("genpred_founders needs the bWGR package (book Suggests)")
+  fo <- do.call(rbind, lapply(1:20, function(fs) {
+    w <- genpred_world(fs)
+    archs <- list(polygenic = w$g_poly, oligogenic = w$g_olig)
+    grid <- expand.grid(arch = names(archs), h2 = c(0.2, 0.5), split = 1:3)
+    do.call(rbind, lapply(seq_len(nrow(grid)), function(i) {
+      r <- grid[i, ]
+      cbind(founder = fs, r, w$run_once(archs[[r$arch]], r$h2, seed = 5000 + 100 * fs + i))
+    }))
+  }))
+  write.csv(fo, file.path(data_dir, "genomic_prediction_founders.csv"), row.names = FALSE)
+  message("genpred_founders: done")
 }
 
 
@@ -678,14 +722,15 @@ if (want("mating")) {
   # directly. The 200 x 200 scale and the plot budgets are the cached run's.
   n <- 200; s2A <- 8.185; s2B <- 7.158; s2S <- 2.899
   s2e <- (s2A + s2B + s2S) * (1 - 0.3) / 0.3          # plot h2 = 0.3
+  # span = n - 1 is the external study's circulant generator (design_circulant doc)
   designs <- list(
     "tester k=1"        = function() design_tester(n, n, 1),
     "tester k=2"        = function() design_tester(n, n, 2),
     "tester k=4"        = function() design_tester(n, n, 4),
-    "circulant c=2"     = function() design_circulant(n, n, 2),
-    "circulant c=3"     = function() design_circulant(n, n, 3),
-    "circulant c=5"     = function() design_circulant(n, n, 5),
-    "circulant c=10"    = function() design_circulant(n, n, 10),
+    "circulant c=2"     = function() design_circulant(n, n, 2, span = n - 1),
+    "circulant c=3"     = function() design_circulant(n, n, 3, span = n - 1),
+    "circulant c=5"     = function() design_circulant(n, n, 5, span = n - 1),
+    "circulant c=10"    = function() design_circulant(n, n, 10, span = n - 1),
     "random sparse c=2" = function() design_random_sparse(n, n, 2),
     "random sparse c=5" = function() design_random_sparse(n, n, 5),
     "random sparse c=10"= function() design_random_sparse(n, n, 10),
@@ -713,6 +758,37 @@ if (want("mating")) {
   names(agg) <- sub("^acc\\.", "acc_", names(agg))
   write.csv(agg, file.path(data_dir, "mating_core_sweep.csv"), row.names = FALSE)
   message("mating: done")
+}
+
+# --- mating_offsets: seed dependence of the paired offsets contrast (Ch 4e) ----
+# The design of chunk `tbl-mating-offsets` (circulant c = 5 and 10, default offsets
+# against the external study's, LS, 20 paired replicates, 2,000 plots, known
+# components) repeated under seeds 1 to 12 and the chapter's own 77. About 8 min,
+# serial. Not in the default target list: ask for it by name.
+if (want("mating_offsets")) {
+  message("mating_offsets: paired offsets contrast over seeds")
+  val <- read.csv(file.path(data_dir, "mating_validation.csv")); v2 <- subset(val, grepl("^V2", check))
+  vc  <- list(A = v2$observed[v2$quantity == "Var(gcaA)"], B = v2$observed[v2$quantity == "Var(gcaB)"],
+              S = v2$observed[v2$quantity == "Var(sca)"])
+  n <- 200; s2e <- (vc$A + vc$B + vc$S) * (1 - 0.3) / 0.3
+  plans <- list(c5_n  = design_circulant(n, n, 5,  span = n),     c5_x  = design_circulant(n, n, 5,  span = n - 1),
+                c10_n = design_circulant(n, n, 10, span = n),     c10_x = design_circulant(n, n, 10, span = n - 1))
+  zpair <- function(d) mean(d) / (sd(d) / sqrt(length(d)))
+  off_seeds <- do.call(rbind, lapply(c(1:12, 77), function(sd0) {
+    set.seed(sd0)
+    acc <- do.call(rbind, lapply(1:20, function(rp) {
+      tr <- simulate_factorial(n, n, vc$A, vc$B, vc$S)
+      sapply(plans, function(p0) {
+        f <- fit_gca(simulate_cross_means(design_reps(p0, 2000), tr, s2e), n, n, vc$A, vc$B, vc$S, s2e, "ls")
+        mean(c(cor(f$gA, tr$gA), cor(f$gB, tr$gB)))
+      })
+    }))
+    d5 <- acc[, "c5_x"] - acc[, "c5_n"]; d10 <- acc[, "c10_x"] - acc[, "c10_n"]; dp <- (d5 + d10) / 2
+    data.frame(seed = sd0, diff_c5 = mean(d5), z_c5 = zpair(d5), diff_c10 = mean(d10), z_c10 = zpair(d10),
+               diff_pooled = mean(dp), z_pooled = zpair(dp))
+  }))
+  write.csv(off_seeds, file.path(data_dir, "mating_offsets_seeds.csv"), row.names = FALSE)
+  message("mating_offsets: done")
 }
 
 # --- sparse: the phenotypic core of the sparse-testing study ------------------
@@ -908,7 +984,8 @@ if (want("joint")) {
 # filters, ascertainment in pool A) and under 6 random thinnings to each of
 # 250, 500 and 1000 markers. The index (`ctx$traits`) is NOT rebuilt: only f
 # follows the panel. The thinned subsets are drawn BEFORE any null_distribution()
-# call, which reseeds. About 5 minutes.
+# call, which reseeds. About half a minute (25.6 s measured on one core;
+# machine- and scale-dependent).
 if (want("ocs_panel")) {
   message("ocs_panel: 20 founder draws x 23 panels")
   n_sel <- 60

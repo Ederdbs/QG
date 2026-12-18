@@ -8,6 +8,7 @@
 #
 # Requirements: R >= 4.1 and the 'hybdiv' package (this repository's root):
 #   install.packages('remotes'); remotes::install_github('Ederdbs/QG')
+# It also calls 'bWGR', 'knitr': install.packages(c('bWGR', 'knitr'))
 # Run it top to bottom in an empty working directory.
 
 library(hybdiv)
@@ -73,10 +74,11 @@ f4 <- function(x) sprintf("%.4f", x)        # small differences
 se <- function(x) sd(x) / sqrt(length(x))   # standard error of a mean
 
 #' 
-#' @sec-stages treats S4, hybrid mining, as a selection among hybrids whose values it does not
-#' derive (its S4 section and @tbl-hp-stages), and nothing in it says where such values come from in a real programme.
+#' @sec-stages treats S4, hybrid mining, as a selection among hybrids whose values it takes
+#' as given (its S4 section) and points to this chapter for where such values come from
+#' (@tbl-hp-stages).
 #' @sec-hybrid-programme states that genomic prediction supplies the predicted values
-#' that S4 selects on (its stage table, @tbl-hp-stages); this chapter supplies them for
+#' that S4 selects on (the text around @tbl-hp-stages); this chapter supplies them for
 #' the simulated hybrids and measures what the models reach on them.
 #' 
 #' Two earlier chapters flagged the same gap. @sec-simulating-crosses built
@@ -87,8 +89,8 @@ se <- function(x) sd(x) / sqrt(length(x))   # standard error of a mean
 #' error rather than fitting a model to produce it, and @sec-case-study will repeat the
 #' caveat. This chapter fits actual prediction models to a training population with
 #' phenotypic noise, and shows how their output enters the `stage1_build()` contract
-#' every later chapter consumes -- for one trait, on a candidate subset, which changes
-#' $N$ (@sec-genpred-handoff).
+#' that the chapters reading a `ctx` consume (@sec-simulating-crosses) -- for one trait,
+#' on a candidate subset, which changes $N$ (@sec-genpred-handoff).
 #' 
 #' `vanraden_G()` builds the matrix that @sec-coancestry identifies as the one for
 #' genomic best linear unbiased prediction (GBLUP), and its documentation limits it to
@@ -120,7 +122,10 @@ se <- function(x) sd(x) / sqrt(length(x))   # standard error of a mean
 #' $m = 2000$ markers, `book_cfg`, seed 1). The trait is purely additive, with no
 #' dominance and so no specific combining ability (SCA); it is generated from the same markers the models see, so
 #' every causal locus is genotyped and there is no gap between markers and quantitative trait loci (QTL) and no linkage
-#' disequilibrium (the accuracies are a best case in that respect). Genotypes are coded as dosages $0/1/2$ for
+#' disequilibrium between markers in the generator (assumption A5 of @sec-genomic-era;
+#' the accuracies are a best case in that respect). The 2000 markers are nonetheless
+#' collinear in the hybrids, which span at most $L - 2$ dimensions
+#' (@eq-genpred-rank). Genotypes are coded as dosages $0/1/2$ for
 #' the models and the relationship matrix $\mathbf{G}$ is centred on the allele
 #' frequencies of the $N$ hybrids themselves (@eq-vanraden-g). $h^2$ is supplied, not
 #' estimated. Accuracy means the Pearson correlation, among candidates, of the predicted
@@ -142,6 +147,9 @@ N   <- ctx$N
 g   <- ctx$traits[, 1]         # the true genetic value -- known only to us
 G   <- ctx$G                   # VanRaden G, centred on the hybrids' own frequencies
 stopifnot(abs(var(g) - 1) < 1e-12)
+# the design declared in the text: 25 + 25 inbred lines, N = 625, m = 2000, seed 1
+stopifnot(N == 625, ctx$m == 2000, book_cfg$seed == 1,
+          length(unique(ctx$ped$a)) == 25, length(unique(ctx$ped$b)) == 25)
 
 #' 
 #' A phenotype is the genetic value plus environmental noise, $y = g + e$, and
@@ -168,6 +176,9 @@ y <- g + e
 set.seed(9)
 train <- sample.int(N, floor(0.6 * N))
 cand  <- setdiff(seq_len(N), train)
+# the sentences below rely on 375 / 250 and on both parents of every candidate being trained on
+stopifnot(length(train) == 375, length(cand) == 250,
+          all(ctx$ped$a[cand] %in% ctx$ped$a[train]), all(ctx$ped$b[cand] %in% ctx$ped$b[train]))
 c(train = length(train), candidates = length(cand))
 
 #' 
@@ -182,7 +193,7 @@ c(train = length(train), candidates = length(cand))
 #' 
 #' `ctx$traits` is `scale(Z %*% B)` with the marker effects `B` drawn
 #' independently; $\mathbf{Z}$ is the centred dosage matrix of `vanraden_G()`
-#' ($N \times m$; the Matrices table of the notation appendix). For a single trait that is
+#' ($N \times m$; the Matrices table of @sec-notation). For a single trait that is
 #' $\mathbf{g} = \mathbf{Z}\boldsymbol\beta$ with
 #' $\mathrm{Var}(\boldsymbol\beta) = \mathbf{I}\sigma^2_\beta$ over draws of
 #' $\boldsymbol\beta$, so
@@ -209,7 +220,7 @@ c(G_vs_definition = dev_G, g_outside_span_Z = dev_g)
 #' So the covariance GBLUP *assumes* for the breeding values (@eq-genpred-var-g) is, up to the scalar
 #' $\sigma^2_u$, the covariance the breeding values are generated with. This
 #' simulation is the infinitesimal model, and that single fact is most of the answer to
-#' "which model wins" below. It is also the sense in which every accuracy in this
+#' "which model wins" (@sec-genpred-sweep). It is also the sense in which every accuracy in this
 #' chapter is a best case: no model here is misspecified. The scalar is not a free
 #' parameter anyone drew: `scale()` fixes the realised variance of $g$ at 1, and the
 #' expected variance of $g_i$ is $G_{ii}\sigma^2_u$, so the standardisation implies
@@ -276,18 +287,18 @@ dev_lin
 #' with $\mathbf{u} \sim (\mathbf{0}, \mathbf{G}\sigma^2_u)$ and $\mathbf{e} \sim
 #' (\mathbf{0}, \mathbf{I}\sigma^2_e)$ independent, where $\mathbf{W}$ is the
 #' incidence matrix mapping training records to individuals ($n_t \times N$; the
-#' symbol $\mathbf{Z}$ is kept for the centred marker matrix, as in the notation
-#' appendix). Treating $\mathbf{u}$ as a random variable rather than a parameter to be
+#' symbol $\mathbf{Z}$ is kept for the centred marker matrix, as in
+#' @sec-notation). Treating $\mathbf{u}$ as a random variable rather than a parameter to be
 #' estimated, the standard derivation of the mixed model equations maximises the *joint*
 #' density of what is observed and what is not (@henderson1975 is this book's reference
-#' for best linear unbiased prediction, BLUP; that the joint-density derivation is in that paper was not verified),
+#' for best linear unbiased prediction, BLUP; the derivation below is written out in full and does not rest on the citation),
 #' 
 #' $$-2\log p(\mathbf{y}, \mathbf{u}) \;\propto\;
 #'   \frac{(\mathbf{y} - \mathbf{1}\mu - \mathbf{W}\mathbf{u})'
 #'         (\mathbf{y} - \mathbf{1}\mu - \mathbf{W}\mathbf{u})}{\sigma^2_e}
-#'   \;+\; \frac{\mathbf{u}'\mathbf{G}^{-1}\mathbf{u}}{\sigma^2_u},$$
+#'   \;+\; \frac{\mathbf{u}'\mathbf{G}^{-1}\mathbf{u}}{\sigma^2_u},$$ {#eq-genpred-joint}
 #' 
-#' and the two stationarity conditions, multiplied through by $\sigma^2_e$, *are*
+#' and the two stationarity conditions of @eq-genpred-joint, multiplied through by $\sigma^2_e$, *are*
 #' 
 #' $$\begin{bmatrix}\mathbf{1}'\mathbf{1} & \mathbf{1}'\mathbf{W} \\
 #'                   \mathbf{W}'\mathbf{1} & \mathbf{W}'\mathbf{W} + \mathbf{G}^{-1}\lambda
@@ -301,12 +312,17 @@ dev_lin
 #' $\mathbf{G}^{-1}$, which does not exist for the $\mathbf{G}$ of this chapter
 #' (@sec-g-singular); every solve below uses
 #' $\mathbf{G}^{*} = w_G\,\mathbf{G} + (1-w_G)\,\mathbf{I}$ with $w_G = 0.95$ (`w` in the code) in its
-#' place, unless a sentence varies $w_G$ ($0 < w_G \le 1$). In this chapter $\mathbf{u}$
-#' and the simulation's $\mathbf{g}$ denote the same quantity, the additive genetic
-#' value of the hybrids, $\hat{\mathbf{u}}$ is its BLUP and $g$ the truth the accuracy
-#' is measured against. @sec-choosing-error gives the same roles to different letters: $u$
-#' is the true index there (the truth, $g$ here) and $\hat u$ a simulated prediction (a fitted
-#' BLUP here), so what differs is the name of the truth and the origin of the prediction. Three things fall out of that
+#' place, unless a sentence varies $w_G$ ($0 < w_G \le 1$). The blend is the same device as the
+#' ridge $\varepsilon$ added to the diagonal in @sec-era-step7, parametrised as a convex
+#' combination: $\mathbf{G}^{*} = 0.95\,(\mathbf{G} + (0.05/0.95)\,\mathbf{I})$ at $w_G = 0.95$.
+#' In this chapter $\mathbf{u}$ and the simulation's $\mathbf{g}$ denote the same quantity,
+#' the additive genetic value of the hybrids for one trait; $\hat{\mathbf{u}}$ is its BLUP
+#' and $\mathbf{g}$, the value the simulation generated, is the truth the accuracy is
+#' measured against. @sec-choosing-error gives the same two roles to other letters: there
+#' $u$ is the true three-trait index (the role of $g$ here) and $\hat u$ a simulated
+#' prediction of it (the role of the fitted $\hat{\mathbf{u}}$ here). Here $\mathbf{g}$ is
+#' also a vector over hybrids for one trait, whereas @sec-notation uses $\mathbf{g}$ for the
+#' vector of a hybrid programme's trait values, one entry per trait. Three things fall out of that
 #' derivation that the equations alone do not say.
 #' 
 #' $\mathbf{u}$ is defined over *all* $N$ individuals, training and candidates
@@ -331,20 +347,22 @@ dev_lin
 #' 
 #' ### Why the ridge blend is not optional {#sec-g-singular}
 #' 
-#' @eq-g-sum-zero, $\mathbf{1}'\mathbf{G}\mathbf{1} = 0$, is what @sec-why-not-g reads as
-#' the reason $\mathbf{G}$ cannot measure diversity. It has a second consequence, for
-#' prediction. $\mathbf{G}$ is positive semi-definite, and a quadratic form of a PSD
+#' @eq-g-sum-zero, $\mathbf{1}'\mathbf{G}\mathbf{1} = 0$, is why substituting $\mathbf{G}$ for
+#' $\mathbf{f}$ in a coancestry formula returns a number that is not a coancestry
+#' (@sec-why-not-g, which presents the split between prediction and diversity as this
+#' book's convention, not as a property $\mathbf{G}$ lacks). It has a further
+#' consequence, for prediction. $\mathbf{G}$ is positive semi-definite (PSD), and a quadratic form of a PSD
 #' matrix vanishes only on its null space, so $\mathbf{1}'\mathbf{G}\mathbf{1} = 0$
 #' forces
 #' 
-#' $$\mathbf{G}\mathbf{1} = \mathbf{0}.$$
+#' $$\mathbf{G}\mathbf{1} = \mathbf{0}.$$ {#eq-genpred-g1}
 #' 
 #' For the $\mathbf{G}$ of @eq-vanraden-g, centred on the frequencies of the same
-#' individuals, $\mathbf{G}$ is therefore singular whatever $N$ and $m$ are; the blend
+#' individuals, $\mathbf{G}$ is therefore singular (@eq-genpred-g1) whatever $N$ and $m$ are; the blend
 #' is not insurance against an awkward case, and without it `solve()` has nothing to
-#' invert. (A $\mathbf{G}$ centred on a fixed base, such as $\mathbf{G}_{0.5}$, need
-#' not satisfy @eq-g-sum-zero, and the argument of this paragraph does not apply to it;
-#' the factorial bound below still does.)
+#' invert. (A $\mathbf{G}$ on a fixed base, such as $\mathbf{G}_{0.5}$ of
+#' @sec-genomic-era, need not satisfy @eq-g-sum-zero, so the argument of this paragraph
+#' does not apply to it; its rank bound is also different, as stated after @eq-genpred-rank.)
 #' 
 #' Here it is much worse than one lost dimension. By the identity of
 #' @sec-genpred-truth every hybrid row is an average of two line rows, so the whole
@@ -360,7 +378,14 @@ dev_lin
 #' 
 #' $$\mathrm{rank}(\mathbf{G}) \le \min(L - 2,\; m),$$ {#eq-genpred-rank}
 #' 
-#' a bound (a theorem under the stated factorial design), not an equality. The
+#' a bound (a theorem under the stated factorial design), not an equality. The $-2$ is
+#' two separate steps, one dimension each: $\mathrm{rank}(\mathbf{B}) = L - 1$, and
+#' centring on the hybrids' own frequencies removes the constant vector. A $\mathbf{G}$ on
+#' a fixed base such as $\mathbf{G}_{0.5}$ takes the first step only: its rank is that of
+#' $\mathbf{f}$ (@tbl-era-centering-vs-structure), bounded by $L - 1$ (@eq-era-rank).
+#' The same holds for a block of $\mathbf{G}$: $\mathbf{G}_{tt}$ of $L_t$ training lines,
+#' cut from the $\mathbf{G}$ centred on all $N$ hybrids and not re-centred on the training
+#' set, has rank at most $L_t - 1$, not $L_t - 2$ (measured in @sec-hybrid-cv). The
 #' number of markers enters only through $m$, which is not binding here. Whether the
 #' bound is attained depends on the line genotypes; it is measured below (@tbl-genpred-rank) at three
 #' values of $L$, one simulated population each, with $m = 2000$ fixed:
@@ -432,10 +457,24 @@ mu_gls <- sum(Vi1 * y[tr]) / sum(Vi1)
 u_oracle <- Gs[, tr] %*% solve(V, y[tr] - mu_gls)
 dev_gblup <- max(abs(fit$u - as.numeric(u_oracle)))
 stopifnot(dev_gblup < 1e-8, abs(fit$mu - mu_gls) < 1e-8)
-c(max_abs_diff_u = dev_gblup, mu_hat_GLS = mu_gls, mean_y_train = mean(y[tr]))
+# reliability: variance of u_i - u_hat_i, in units of sigma_u^2, with mu estimated by GLS:
+#   G*_ii - G*_it V^-1 G*_ti + (G*_it V^-1 1)^2 / (1' V^-1 1)
+Gt  <- Gs[, tr]                                    # G*_{., t}
+q_i <- rowSums((Gt %*% solve(V)) * Gt)             # G*_it V^-1 G*_ti
+r_i <- as.numeric(Gt %*% Vi1)                      # G*_it V^-1 1
+rel_oracle <- 1 - (diag(Gs) - q_i + r_i^2 / sum(Vi1)) / diag(Gs)
+dev_rel <- max(abs(fit$rel - rel_oracle))
+stopifnot(dev_rel < 1e-8)
+c(max_abs_diff_u = dev_gblup, max_abs_diff_rel = dev_rel,
+  mu_hat_GLS = mu_gls, mean_y_train = mean(y[tr]))
 
 #' 
-#' The two routes agree to `r signif(dev_gblup, 2)`. The intercept $\hat\mu$ is the GLS
+#' The two routes agree to `r signif(dev_gblup, 2)`. The reliabilities defined
+#' below (@sec-genpred-reliability) are checked in the same chunk against the variance of
+#' $\hat u_i - u_i$ of the kernel route with $\hat\mu$ estimated by GLS,
+#' $\mathbf{G}^{*}_{ii} - \mathbf{G}^{*}_{i,t}\mathbf{V}^{-1}\mathbf{G}^{*}_{t,i} +
+#' (\mathbf{G}^{*}_{i,t}\mathbf{V}^{-1}\mathbf{1})^2 / (\mathbf{1}'\mathbf{V}^{-1}\mathbf{1})$
+#' in units of $\sigma^2_u$, for all $N$ individuals; they agree to `r signif(dev_rel, 2)`. The intercept $\hat\mu$ is the GLS
 #' value `r f3(mu_gls)`, not the training mean `r f3(mean(y[tr]))`: the residual
 #' vector that enters the equations is $\mathbf{y}_t - \hat\mu\mathbf{1}$ with
 #' the former.
@@ -484,7 +523,7 @@ c(mean_reliability = mean(fit$rel[cand]),
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-genpred-seeds
-#| tbl-cap: "Mean and standard deviation over the 40 draws ($s = 101, \\dots, 140$) of the realised accuracy, of the implied accuracy at $w_G = 0.95$ (`implied`) and at $w_G = 0.999$ (`implied_w999`), of the latter with the supplied $\\lambda$ replaced by the one implied by the standardisation (`implied_w999_lam`), and of `err_f`, the correlation between the products of candidate prediction errors and their coancestry $f$ (used in the last section)."
+#| tbl-cap: "Mean and standard deviation over the 40 draws ($s = 101, \\dots, 140$) of the realised accuracy, of the implied accuracy at $w_G = 0.95$ (`implied`) and at $w_G = 0.999$ (`implied_w999`), of the latter with the supplied $\\lambda$ replaced by the one implied by the standardisation (`implied_w999_lam`), and of `err_f`, the correlation between the products of candidate prediction errors and their coancestry $f$ (used in @tbl-genpred-errstructure)."
 rep_seed <- function(s) {
   set.seed(s);        ys <- g + rnorm(N, 0, sqrt((1 - h2) / h2))   # noise draw
   set.seed(s + 1000); tr <- sample.int(N, floor(0.6 * N))          # split draw
@@ -524,8 +563,9 @@ knitr::kable(fmt(t(rbind(mean = colMeans(R40), sd = apply(R40, 2, sd))), 4))
 #' properties of the method. A mean reliability and a correlation taken across a *set* of
 #' candidates are not the same quantity: the second is helped by the spread of true
 #' values among the candidates, which the first knows nothing about, and this may
-#' account for part of the remaining gap (not tested here). In the direction measured,
-#' the implied accuracy is conservative. @tbl-genpred-cv gives the gap scheme by scheme.
+#' account for part of the remaining gap (not tested here). On these 40 random splits the
+#' implied accuracy under-states the realised one. @tbl-genpred-cv gives the gap scheme by
+#' scheme, including the two harder schemes, each with 20 replicates.
 #' 
 #' ## What the random split was measuring {#sec-hybrid-cv}
 #' 
@@ -544,11 +584,13 @@ knitr::kable(fmt(t(rbind(mean = colMeans(R40), sd = apply(R40, 2, sd))), 4))
 #' names from the genotype-by-environment literature, where @burgueno2012 define CV1
 #' and CV2 for untested genotypes and for genotypes tested in some environments but not
 #' others. The meaning here is therefore this book's, not theirs, and differs from the
-#' one @sec-sparse-validation gives the same labels for genotype-by-environment cells
-#' (the notation appendix lists both). Holding out *lines* rather than hybrids splits
+#' one @sec-sparse-validation (a later chapter) gives the same labels for genotype-by-environment cells
+#' (@sec-notation lists both). Holding out *lines* rather than hybrids splits
 #' the candidates three ways: both parents seen (the random split, CV2), one parent
-#' unseen (CV1), neither parent seen (CV0). Removing 8 lines from each pool leaves
-#' 289 training hybrids and gives 272 CV1 and 64 CV0 candidates; the CV2 row below
+#' unseen (CV1), neither parent seen (CV0). Removing $k = 8$ lines from each pool (in this
+#' section and in the code $k$ is the number of held-out lines per pool; in the equations
+#' of the chapter $k$ indexes markers) leaves
+#' 289 training hybrids and gives 272 CV1 and 64 CV0 candidates; the CV2 row of @tbl-genpred-cv
 #' draws a random training set of the same 289, so the only thing that differs across
 #' the three rows is *what* was hidden, not how much. Each of the 20 replicates draws
 #' its own noise (seed $s$) and its own held-out lines (seed $s + 1000$), so the
@@ -581,7 +623,8 @@ cvm  <- colMeans(cv)
 cvsd <- apply(cv, 2, sd)
 cvse <- cvsd / sqrt(nrow(cv))
 gapcv <- cv[, c("imp2", "imp1", "imp0")] - cv[, c("CV2", "CV1", "CV0")]   # implied accuracy minus realised accuracy
-stopifnot(all(cv[, "n_train"] == 289), all(cv[, "n1"] == 272), all(cv[, "n0"] == 64))
+stopifnot(all(cv[, "n_train"] == 289), all(cv[, "n1"] == 272), all(cv[, "n0"] == 64),
+          nrow(cv) == 20, formals(cv_split)[["k"]] == 8)
 
 #' 
 ## -----------------------------------------------------------------------------
@@ -608,9 +651,52 @@ knitr::kable(fmt(data.frame(
 #' the mean is `r round(cvm[["CV0"]] / cvse[["CV0"]], 1)` standard errors from zero over these 20
 #' replicates, while `r round(100 * mean(cv[, "CV0"] <= 0))`% of the individual replicates
 #' returned an accuracy of zero or less (range `r f3(min(cv[, "CV0"]))` to
-#' `r f3(max(cv[, "CV0"]))`). The mean is distinguishable from nothing; a single holdout of
-#' the size used here (64 candidates) is not reliably so. A programme has one holdout,
-#' not twenty.
+#' `r f3(max(cv[, "CV0"]))`). Both numbers describe this one block of 20 replicates. The
+#' replicates share one $g$ and one population, and their held-out lines overlap, so the
+#' standard error treats them as more independent than they are. How far the ratio and the
+#' share move from one block of 20 to another is measured next, on five further blocks of 20
+#' replicates (`cv_split()` unchanged, seeds $3001, \dots, 3100$), beside the block of @tbl-genpred-cv
+#' (@tbl-genpred-cv-blocks):
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-genpred-cv-blocks
+#| tbl-cap: "The CV0 row of @tbl-genpred-cv in six blocks of 20 `cv_split()` replicates: block 1 is @tbl-genpred-cv (seeds 1 to 20), blocks 2 to 6 are seeds 3001 to 3100 in order. `CV2`, `CV1`: block means of the accuracy of the other two schemes; `CV0 mean`, `CV0 se`: mean and standard error of the CV0 accuracy over the 20 replicates of the block; `CV0 mean / se` their ratio; `CV0 share <= 0`: fraction of the 20 replicates with CV0 accuracy at or below zero. Same $g$, population and $h^2$ throughout."
+cv_blocks <- c(list(cv), lapply(1:5, function(b)
+  t(sapply(3000 + 20 * (b - 1) + 1:20, cv_split))))
+stopifnot(length(cv_blocks) == 6, all(vapply(cv_blocks, nrow, 1L) == 20),
+          identical(cv_blocks[[1]], cv))
+bl <- t(vapply(cv_blocks, function(x)
+  c(CV2 = mean(x[, "CV2"]), CV1 = mean(x[, "CV1"]),
+    mean = mean(x[, "CV0"]), se = se(x[, "CV0"]),
+    `mean / se` = mean(x[, "CV0"]) / se(x[, "CV0"]),
+    `share <= 0` = mean(x[, "CV0"] <= 0)), numeric(6)))
+knitr::kable(fmt(data.frame(block = 1:6, bl, check.names = FALSE), 3),
+             col.names = c("block", "CV2", "CV1", "CV0 mean", "CV0 se",
+                           "CV0 mean / se", "CV0 share <= 0"))
+
+#' 
+#' Across the six blocks the CV0 mean runs from `r f3(min(bl[, "mean"]))` to
+#' `r f3(max(bl[, "mean"]))`, its ratio to the standard error from
+#' `r round(min(bl[, "mean / se"]), 1)` to `r round(max(bl[, "mean / se"]), 1)`, and the share of
+#' replicates at or below zero from `r round(100 * min(bl[, "share <= 0"]))`% to
+#' `r round(100 * max(bl[, "share <= 0"]))`%. In `r sum(bl[, "mean / se"] < 2)` of the six blocks
+#' the ratio is below 2, so the statement that the CV0 mean is clearly above zero holds for some blocks of 20
+#' and not for others; the figures quoted for the first block are single-block values. The block means of CV2 and CV1 move much
+#' less (CV2 from `r f3(min(bl[, "CV2"]))` to `r f3(max(bl[, "CV2"]))`, CV1 from
+#' `r f3(min(bl[, "CV1"]))` to `r f3(max(bl[, "CV1"]))`). What the replicates show is that CV0 is far below CV2 and CV1 in this population
+#' and varies widely between holdouts. A programme has one holdout, not twenty, and a holdout
+#' of this size is not reliably above zero here.
+#' 
+#' The three rows are also correlations over different sets. The CV2 candidates number
+#' `r N - cvm[["n_train"]]`, the CV1 candidates `r cvm[["n1"]]`, and the CV0 candidates
+#' `r cvm[["n0"]]`. The last are the $8 \times 8$ block of hybrids whose two parents are both
+#' held-out lines, so they carry only `r 2 * sqrt(cvm[["n0"]])` distinct lines, and since the value
+#' of a hybrid is the mean of its two parental values (@sec-genpred-truth) the CV0 correlation rests on
+#' `r 2 * sqrt(cvm[["n0"]])` line values, not `r cvm[["n0"]]` independent points. A correlation also
+#' depends on the spread of the true values within the set it is taken over (the point made in
+#' @sec-genpred-reliability), and the spread differs between these sets. The order CV2 $>$ CV1 $>$
+#' CV0 is what the replicates show in this population; the size of each drop is a property of the
+#' sets compared, not a transferable rate.
 #' 
 #' @habier2007 show that the accuracy of marker-based predictions can come from
 #' relationships among individuals captured by the markers, as well as from marker
@@ -622,40 +708,61 @@ knitr::kable(fmt(data.frame(
 #' to it; it is therefore not a measure of "markers alone", but it is the closest the
 #' design comes to one.
 #' 
-#' That the third row collapses is not a defect of the fit. The explanation proposed here is
-#' the rank bound of @eq-genpred-rank, tested only weakly below: the 289 training rows of $\mathbf{G}$ are built from
-#' `r 2 * (book_cfg$n_pool_A - 8)` training lines, and their rank is bounded by that
-#' number minus one, which is what is measured on one draw of held-out lines (that is a statement about
-#' the training matrix, not yet about the collapse of accuracy):
+#' The collapse of the third row is not a sign that the fit failed: the model's own
+#' reliability (its implied accuracy, @tbl-genpred-cv) registers it. A candidate explanation is the rank bound of
+#' @eq-genpred-rank, and the evidence for it is weak, as the next paragraphs show. The 289
+#' training rows of $\mathbf{G}$ in the line-held-out scheme are built from
+#' `r 2 * (book_cfg$n_pool_A - 8)` training lines. The block $\mathbf{G}_{tt}$ is cut from the
+#' $\mathbf{G}$ centred on all $N$ hybrids and not re-centred on the training set, so its rank
+#' is bounded by that number minus one (the sub-block bound of @sec-g-singular). What is measured,
+#' on one draw of held-out lines, is a statement about the training matrix, not about the
+#' collapse of accuracy; the same rank is computed for the two random training sets of this
+#' chapter (the random set of 289 hybrids that the CV2 row draws, and the opening split):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: genpred-rank-train
 set.seed(1001)
 ho <- sample(unique(ctx$ped$a), 8); hb <- sample(unique(ctx$ped$b), 8)
 tr_cv <- which(!(ctx$ped$a %in% ho) & !(ctx$ped$b %in% hb))
-rank_train <- sum(eigen(G[tr_cv, tr_cv], only.values = TRUE)$values > 1e-8)
-stopifnot(rank_train == 2 * (book_cfg$n_pool_A - 8) - 1)
-c(training_hybrids = length(tr_cv), rank_of_G_tt = rank_train)
+rk_tt <- function(idx) sum(eigen(G[idx, idx], only.values = TRUE)$values > 1e-8)
+rank_train <- rk_tt(tr_cv)
+rnd_cv     <- sample.int(N, length(tr_cv))   # same stream as replicate 1 of cv_split(): its CV2 training set
+rank_rnd   <- rk_tt(rnd_cv)
+rank_375   <- rk_tt(train)                    # the opening split (fits of the BayesC-pi section)
+stopifnot(rank_train == 2 * (book_cfg$n_pool_A - 8) - 1,
+          rank_rnd == 2 * book_cfg$n_pool_A - 2, rank_375 == 2 * book_cfg$n_pool_A - 2)
+c(training_hybrids = length(tr_cv), rank_line_held_out = rank_train,
+  rank_random_same_size = rank_rnd, rank_opening_split = rank_375)
 
 #' 
-#' So `r length(tr_cv)` records carry `r rank_train` independent dimensions, and asking them to
-#' pin down 2000 marker effects well enough to score a genotype no relative shares is
-#' asking for something that was never in the data. @daetwyler2008 give a deterministic
-#' accuracy as a function of the product of the heritability and the ratio of the number
-#' of phenotypes to the number of loci or independent segments; the form used below,
-#' $r = \sqrt{n h^2 / (n h^2 + M_e)}$ with $n$ the number of independent training units
-#' and $M_e$ the effective number of independent chromosome segments, is this chapter's own
-#' algebraic statement of that dependence (a function of $n h^2 / M_e$ alone), and is used
-#' here as the statement being tested. That it is the paper's Eq. 1, and the symbol $M_e$
-#' (the paper writes $n_G$ for the number of independent chromosome segments), were not seen
-#' in the printed equation; the paper's text, which states the dependence on that product,
-#' was read.
+#' So `r length(tr_cv)` records carry `r rank_train` independent dimensions when whole lines
+#' are held out, against `r rank_rnd` for a random training set of the same size and
+#' `r rank_375` for the `r length(train)` hybrids of the opening split, where the bound of
+#' @eq-genpred-rank is attained. The rank differs by `r rank_rnd - rank_train` between the first
+#' two, while the accuracy differs by `r f3(cvm[["CV2"]] - cvm[["CV0"]])` (CV2 against CV0): the
+#' random training set also has far fewer dimensions than the `r book_cfg$m` markers and
+#' still reaches `r f3(cvm[["CV2"]])`. The rank of the training block therefore does not
+#' separate the schemes by itself, and what the collapse owes to it, as against the
+#' distance of the candidates from the training lines, is not measured here.
+#' 
+#' @daetwyler2008 give a deterministic accuracy for a continuous trait (their Eq. 1),
+#' $r = \sqrt{\lambda h^2 / (\lambda h^2 + 1)}$ with their $\lambda = n_P / n_G$ (not the variance ratio of @eq-genpred-mme), the ratio of
+#' the number of phenotyped individuals $n_P$ to the number of loci $n_G$, which their
+#' Discussion reinterprets as the number of independent chromosome segments. Writing $n$
+#' for $n_P$ and $M_e$ for the number of independent segments ($M_e$ is this chapter's
+#' symbol), it is
+#' $r = \sqrt{n h^2 / (n h^2 + M_e)}$, a function of $n h^2 / M_e$ alone, and it is used
+#' here as the statement being tested. Two mismatches are named, not resolved. The
+#' $h^2 = 0.5$ is the heritability of one hybrid record, whereas a unit that is a line would
+#' carry a line-mean heritability, which this chapter does not compute; and the marker count
+#' $M_e = 2000$ is not the number of independent dimensions the training rows span, which the
+#' ranks above put at `r rank_train` to `r rank_rnd`.
 #' The units are a choice, and the choice matters. With the units the simulation has --
 #' $n$ the independent *lines* and $M_e$ the marker count, because the markers are drawn
 #' independently and carry no linkage to bundle them into segments -- the formula gives
-#' the value in the first column below; taking $n$ as the number of training *records*
-#' gives the last. Measured CV0 accuracy over 30 draws at each of three numbers of
-#' held-out lines $k$ per pool (@tbl-genpred-daetwyler):
+#' the column `formula, n = lines` of @tbl-genpred-daetwyler; taking $n$ as the number of training *records*
+#' gives the column `formula, n = records`. The table sets both against the measured CV0 accuracy over
+#' 30 draws at each of three numbers of held-out lines $k$ per pool:
 #' 
 ## -----------------------------------------------------------------------------
 #| label: genpred-daetwyler
@@ -693,20 +800,23 @@ knitr::kable(fmt(as.data.frame(dz), 3),
 #' squares of the column), taken on the scale of a correlation so that it can be set
 #' against the realised accuracy. Computed from the mixed model equations, with no access to
 #' $g$, the implied accuracies are `r f3(cvm[["imp1"]])` against `r f3(cvm[["CV1"]])` for CV1
-#' and `r f3(cvm[["imp0"]])` against `r f3(cvm[["CV0"]])` for CV0, in the mean, so they follow
-#' the realised accuracies down the collapse. The gap is clear only in the easy scheme: the
+#' and `r f3(cvm[["imp0"]])` against `r f3(cvm[["CV0"]])` for CV0, in the mean, so the means
+#' over replicates track the realised accuracies down the collapse. The gap is clear only in the easy scheme: the
 #' implied accuracy under-states the realised one by `r f3(-mean(gapcv[, "imp2"]))` for CV2
 #' (`r round(-mean(gapcv[, "imp2"]) / se(gapcv[, "imp2"]), 1)` s.e.), by
 #' `r f3(-mean(gapcv[, "imp1"]))` for CV1 (`r round(-mean(gapcv[, "imp1"]) / se(gapcv[, "imp1"]), 1)` s.e.)
 #' and by `r f3(-mean(gapcv[, "imp0"]))` for CV0 (`r round(-mean(gapcv[, "imp0"]) / se(gapcv[, "imp0"]), 1)` s.e.),
-#' so for the hard schemes the model's own figure is not distinguishable from exact on
-#' these replicates, and for CV2 it is conservative. The implied accuracies hardly vary
+#' so for the hard schemes these 20 replicates cannot distinguish the model's own figure
+#' from exact (the standard errors of the gaps in @tbl-genpred-cv are comparable to the gaps or
+#' larger, so this is a statement about the power of 20 replicates, not evidence of agreement), and for
+#' CV2 the figure is conservative. The implied accuracies hardly vary
 #' between replicates (s.d. `r f3(cvsd[["imp2"]])`, `r f3(cvsd[["imp1"]])`, `r f3(cvsd[["imp0"]])`)
 #' while the realised accuracies do (`r f3(cvsd[["CV2"]])`, `r f3(cvsd[["CV1"]])`,
-#' `r f3(cvsd[["CV0"]])`): the model knows the mean accuracy of a scheme, not what any one
-#' holdout will return. A programme that reports reliability alongside every GEBV does
-#' not need to discover the collapse the way this chapter did; the warning is in the same
-#' solve that produced the prediction.
+#' `r f3(cvsd[["CV0"]])`): the implied accuracy is a function of which hybrids were trained
+#' on and of $\lambda$, not of the records, so it describes a scheme on average and is not
+#' what any one holdout will return. A programme that reports reliability alongside every GEBV
+#' need not discover the collapse the way this chapter did; in this population the warning
+#' is in the same solve that produced the prediction.
 #' 
 #' ::: {.callout-warning}
 #' ## Report which parents the training set had seen
@@ -729,9 +839,12 @@ knitr::kable(fmt(as.data.frame(dz), 3),
 #' individually rather than uniformly, which matters when a few markers carry
 #' much more signal than the rest. **BayesB** adds a point mass at zero: each
 #' marker has prior probability $\pi$ of being excluded entirely, so the model
-#' performs variable selection as it fits. Both reduce to GBLUP's ridge-regression
-#' solution as a special case; they differ only in how much of the genetic
-#' architecture they let the data shape.
+#' performs variable selection as it fits. Both contain ridge regression, and so GBLUP,
+#' as a limit of the priors of @eq-genpred-prior-ridge-a and @eq-genpred-prior-b, not by a cited result: a
+#' scaled-inverse-$\chi^2$ prior with $\nu \to \infty$ concentrates every $\sigma^2_k$ at
+#' its scale $S$ (both defined below), which gives the ridge prior $\beta_k \sim N(0, S)$ (BayesA), and BayesB
+#' with also $\pi = 0$ has no spike. Away from that limit they differ in how much of the
+#' genetic architecture they let the data shape.
 #' 
 #' Fitting either is a different computational route to the same train-then-predict
 #' logic as GBLUP, in four steps rather than one linear solve: (1) declare a prior
@@ -749,20 +862,22 @@ knitr::kable(fmt(as.data.frame(dz), 3),
 #' 
 #' All three models write $\mathbf{g} = \mathbf{Z}\boldsymbol\beta$, with $\mathbf{Z}$ the centred
 #' dosage matrix. The Gibbs samplers are passed the uncentred dosages $\mathbf{M}^H$
-#' ($0/1/2$, `M` in the code, the hybrid dosage matrix of the notation appendix), for which
+#' ($0/1/2$, `M` in the code, the hybrid dosage matrix of @sec-notation), for which
 #' $\mathbf{M}^H\boldsymbol\beta = \mathbf{Z}\boldsymbol\beta + \mathbf{1}\,(2\mathbf{p}'\boldsymbol\beta)$:
-#' the two differ by a constant that the intercept absorbs. The models differ only
+#' the two differ by a constant that the intercept absorbs. Here $\beta_k$ is an effect per unit
+#' of dosage $0/1/2$; the response chapters (@sec-response, @sec-heterosis) code genotypes
+#' $0/0.5/1$, where an effect per unit of coding is twice this one. The models differ only
 #' in what they assume about $\beta_k$. Ridge regression, and therefore GBLUP, uses
 #' one variance for every marker; BayesA gives each marker its own, drawn from a
 #' scaled inverse chi-square; BayesB puts a spike at zero in front of it:
 #' 
 #' $$\text{ridge, and so GBLUP:}\quad \beta_k \sim N(0, \sigma^2_\beta)
 #'   \qquad\qquad
-#'   \text{BayesA:}\quad \beta_k \sim N(0, \sigma^2_k), \;\; \sigma^2_k \sim \chi^{-2}(\nu, S)$$
+#'   \text{BayesA:}\quad \beta_k \sim N(0, \sigma^2_k), \;\; \sigma^2_k \sim \chi^{-2}(\nu, S)$$ {#eq-genpred-prior-ridge-a}
 #' 
 #' $$\text{BayesB:}\quad \beta_k \sim
 #'   \begin{cases} 0 & \text{with probability } \pi \\[2pt]
-#'                 N(0, \sigma^2_k) & \text{otherwise.}\end{cases}$$
+#'                 N(0, \sigma^2_k) & \text{otherwise.}\end{cases}$$ {#eq-genpred-prior-b}
 #' 
 #' The scaled inverse chi-square is the conjugate prior for a normal variance, which
 #' is the whole reason it appears: it keeps the Gibbs sampler in closed form. Its
@@ -820,10 +935,10 @@ dev_par
 #' 
 #' ### What the sampler actually selects
 #' 
-#' Both fits also return the quantities the priors above are about -- BayesA's
+#' Both fits also return the quantities the priors of @eq-genpred-prior-ridge-a and @eq-genpred-prior-b are about -- BayesA's
 #' per-marker variances in `$vb`, BayesB's posterior inclusion probabilities in
 #' `$d` (plotted in @fig-genpred-selection) -- and on the polygenic trait there is nothing in them to look at. Rebuild
-#' the oligogenic architecture the cached sweep below uses (the same draw: seed
+#' the oligogenic architecture the cached sweep of @sec-genpred-sweep uses (the same draw: seed
 #' `book_cfg$seed + 42`), three markers of `r book_cfg$m` given effects and everything
 #' else exactly zero, and there is:
 #' 
@@ -905,11 +1020,17 @@ knitr::kable(fmt(t(rbind(min = apply(chains, 2, min), median = apply(chains, 2, 
 #' all eight chains, by a factor that is unstable.
 #' 
 #' BayesA estimates a private variance $\sigma^2_k$ for every marker, and the only
-#' data bearing on $\sigma^2_k$ is the single effect $\beta_k$ drawn from it. One
-#' observation never overwhelms a prior, so each $\sigma^2_k$ stays near the
-#' $\chi^{-2}(\nu, S)$ it started from however many individuals are phenotyped;
-#' @gianola2009 make this the central objection to reading these posteriors as learning
-#' about the genetic architecture. What follows for the other 1999 markers is that they
+#' data bearing on $\sigma^2_k$ is the single effect $\beta_k$ drawn from it. By conjugacy
+#' for a normal variance, the full conditional of $\sigma^2_k$ given $\beta_k$ is again a
+#' scaled inverse $\chi^2$, with $\nu + 1$ degrees of freedom and scale
+#' $(\nu S + \beta_k^2)/(\nu + 1)$: one effect adds one pseudo-observation to the $\nu = 5$ of the
+#' prior, however many individuals are phenotyped, so $\sigma^2_k$ moves away from the prior
+#' only through the size of $\beta_k^2$ against $S$, which is what happens at the marker with
+#' most of the variance (its variance stands `r round(min(chains[, "vb_ratio"]), 1)` to
+#' `r round(max(chains[, "vb_ratio"]), 1)` times the median over markers across the eight
+#' chains, and not through more data). @gianola2009 make the dominance of the prior in
+#' these posteriors the central objection to reading them as learning
+#' about the genetic architecture. What follows for the other `r book_cfg$m - 1` markers is that they
 #' keep a variance they have not earned, which may let them absorb some signal that
 #' belongs to the one marker that has it; this chapter did not measure that absorption.
 #' 
@@ -925,11 +1046,11 @@ knitr::kable(fmt(t(rbind(min = apply(chains, 2, min), median = apply(chains, 2, 
 #' instead of a draw from a variance it has not earned. Whether that, or the sparser
 #' prior alone, is what gives BayesB its accuracy advantage was not isolated here (a
 #' BayesB with a private $\sigma^2_k$ for every included marker is still what is
-#' fitted); the $\pi$ sweep below is consistent with the sparsity of the prior doing
+#' fitted); the $\pi$ sweep (@sec-genpred-pi) is consistent with the sparsity of the prior doing
 #' part of the work.
 #' 
 #' So the advantage is bounded, and shows up in accuracy rather than in the figure: on
-#' this architecture at $h^2 = 0.5$ @tbl-genpred-paired below gives BayesB
+#' this architecture at $h^2 = 0.5$ @tbl-genpred-paired gives BayesB
 #' `r f3(with(subset(acc, arch == "oligogenic" & h2 == 0.5), mean(BayesB)))` against
 #' BayesA's `r f3(with(subset(acc, arch == "oligogenic" & h2 == 0.5), mean(BayesA)))` and
 #' GBLUP's `r f3(with(subset(acc, arch == "oligogenic" & h2 == 0.5), mean(GBLUP)))`. BayesA
@@ -1003,7 +1124,7 @@ c(gblup_vs_gibbs = cor(u_hat, fit_brr$hat - mean(fit_brr$hat)))
 #' because it exercises the code path the Bayesian fits above actually use; no tolerance
 #' is claimed for it. The identity (@eq-genpred-identity) is what proves the two routes are one model.
 #' 
-#' ## Which model wins, and when
+#' ## BayesA and BayesB against GBLUP: two architectures, two heritabilities {#sec-genpred-sweep}
 #' 
 #' `ctx$traits` is built from thousands of markers with independent, similarly
 #' sized effects -- the textbook case GBLUP's infinitesimal-model assumption was
@@ -1019,11 +1140,31 @@ c(gblup_vs_gibbs = cor(u_hat, fit_brr$hat - mean(fit_brr$hat)))
 #' row $i$ of its grid and the $\pi$ sweep uses seed $2000 + $ replicate, set before
 #' the noise and the split are drawn. Within a replicate all methods see the same noise
 #' and the same split, so the comparisons below are paired (@tbl-genpred-paired, @fig-genpred-accuracy;
-#' the paired $t$ statistics and $p$-values of the eight contrasts are in @tbl-genpred-paired-values).
+#' the paired $t$ statistic of each of the eight contrasts is in @tbl-genpred-paired-values).
+#' 
+#' Three limits of this sweep are declared before any result is read. (i) The replicates of a
+#' cell are random 60/40 splits, each with its own noise draw, of the same $N$ hybrids and the
+#' same single $\mathbf{g}$. Two splits share about $0.6^2 N =$ `r round(0.6^2 * N)` of their
+#' `r floor(0.6 * N)` training hybrids in expectation, and the candidates of every split come from the
+#' same $N$. They are not independent replicates, and the unit that would support inference
+#' about the methods, a draw of the founder population and of the effects, occurs once per
+#' architecture in the sweep of @tbl-genpred-paired. The standard errors and $t$ statistics below (called naive) treat the splits as independent and so
+#' understate the uncertainty of a mean difference. A corrected $t$ for the overlap of the splits
+#' sits beside the naive one in @tbl-genpred-paired-values, and a second sweep over 20 draws of the
+#' founders is read after it (@tbl-genpred-founders); the corrected $t$ does not remove the single $g$ of the first sweep, which only the second varies. (ii) Two architectures at two heritabilities
+#' are not a map of architecture and heritability. (iii) BayesA and BayesB are fitted at `R2 = 0.5`
+#' in every cell (the prior expects the markers to explain half of the phenotypic variance,
+#' @sec-genpred-bayes), while the GBLUP of the sweep, the same solve as `gblup()`
+#' above, is given the true $h^2$ of the cell through $\lambda = (1 - h^2)/h^2$. At
+#' $h^2 = 0.5$ the two are matched. At $h^2 = 0.2$ the Bayesian priors expect $2.5$ times the
+#' variance the markers explain and GBLUP is told the truth, so every statement below about
+#' the $h^2 = 0.2$ cells is a statement under `R2 = 0.5`, not about the methods at their best
+#' settings. The $h^2 = 0.2$ cells were therefore refitted with `R2 = 0.2` (@tbl-genpred-r2match), which
+#' removes the mismatch for those cells.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-genpred-paired
-#| tbl-cap: "Prediction accuracy (correlation, candidates only) over 15 paired training/candidate splits per cell: the mean accuracy of GBLUP, and the paired difference of BayesA and BayesB from GBLUP with its standard error over the 15 splits. The 15 splits of an architecture share one $g$ (one QTL draw for the oligogenic arm, most of its variance on one marker), so the standard errors do not include variation between architectures."
+#| tbl-cap: "Prediction accuracy (correlation, candidates only) over 15 paired training/candidate splits per cell: the mean accuracy of GBLUP, and the paired difference of BayesA and BayesB from GBLUP with its standard error over the 15 splits. The 15 splits of an architecture share one $g$ (one QTL draw for the oligogenic arm, most of its variance on one marker), so the standard errors do not include variation between architectures; they also treat the overlapping splits as independent (naive standard errors). BayesA and BayesB are fitted at `R2 = 0.5` in every cell, GBLUP is given the true $h^2$ of the cell."
 #| echo: false
 cells <- unique(acc[, c("arch", "h2")])
 pt <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
@@ -1038,7 +1179,7 @@ knitr::kable(fmt(pt, 4))
 #' 
 ## -----------------------------------------------------------------------------
 #| label: fig-genpred-accuracy
-#| fig-cap: "Prediction accuracy by architecture and heritability, 15 replicate splits each (cached sweep). Boxes: median and quartiles over splits; whiskers 1.5 times the interquartile range; shades: GBLUP, BayesA, BayesB in that order within each group (legend in the panel)."
+#| fig-cap: "Prediction accuracy (correlation of predicted and true genetic value over the candidates) by architecture and heritability, 15 replicate splits each (cached sweep; 375 training and 250 candidate hybrids per split, 2000 markers; BayesA and BayesB at `R2 = 0.5`). Boxes: median and quartiles over splits; whiskers 1.5 times the interquartile range; circles: splits beyond the whiskers; shades: GBLUP, BayesA, BayesB in that order within each group (legend in the panel). The vertical axis does not start at zero."
 #| fig-alt: "Box plots of prediction accuracy for GBLUP, BayesA and BayesB, by architecture and heritability, 15 splits each"
 sub <- reshape(acc, direction = "long", varying = c("GBLUP", "BayesA", "BayesB"),
                v.names = "accuracy", timevar = "method",
@@ -1057,66 +1198,142 @@ legend("bottomright", legend = c("GBLUP", "BayesA", "BayesB"), fill = shade, bty
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-genpred-paired-values
-#| tbl-cap: "Paired $t$ statistic and two-sided $p$-value ($n - 1$ degrees of freedom, $n$ the number of splits per cell) of each of the eight differences of @tbl-genpred-paired, from the cached sweep. Contrast: method, architecture, $h^2$; each is the method minus GBLUP."
+#| tbl-cap: "Ratio $t$ of the mean paired difference to its standard error over the $n = 15$ splits of a cell, for each of the eight differences of @tbl-genpred-paired, from the cached sweep. `t corrected` divides it by $\\sqrt{n\\,(1/n + n_{\\text{cand}}/n_{\\text{train}})} = \\sqrt{15\\,(1/15 + 250/375)}$, the variance inflation for random splits that overlap (the chapter's sweep keeps 375 hybrids for training and 250 as candidates). The splits of a cell also share one $g$, which neither column accounts for, so both are a scale for the size of a difference against the split-to-split dispersion, not a test; no $p$-value is given. Contrast: method, architecture, $h^2$; each is the method minus GBLUP."
 cellv <- function(a, h) pt[pt$arch == a & pt$h2 == h, ]
 oB5 <- cellv("oligogenic", 0.5); oB2 <- cellv("oligogenic", 0.2)
 pA2 <- cellv("polygenic", 0.2);  pP5 <- cellv("polygenic", 0.5)
+oG5 <- oB5[["GBLUP"]]; pG5 <- pP5[["GBLUP"]]; oG2 <- oB2[["GBLUP"]]; pG2 <- pA2[["GBLUP"]]
 # the eight paired contrasts of the table: 4 cells x {BayesA, BayesB} - GBLUP
 n_contr <- 2 * nrow(pt)
 tt <- c(pt[["BayesA - GBLUP"]] / pt[["se A"]], pt[["BayesB - GBLUP"]] / pt[["se B"]])
-pv <- 2 * pt(-abs(tt), df = pt[["n"]][1] - 1)           # two-sided, paired t, n - 1 df
-names(pv) <- c(paste("A", pt$arch, pt$h2), paste("B", pt$arch, pt$h2))
-names(tt) <- names(pv)
-alpha_bonf <- 0.05 / n_contr
-stopifnot(n_contr == 8, all(pt[["n"]] == 15))
-# p below the printed precision is shown as an inequality, not as 0.0000
-p_txt <- ifelse(pv < 1e-4, "< 0.0001", sprintf("%.4f", pv))
-knitr::kable(fmt(data.frame(contrast = names(tt), t = tt, p = p_txt, row.names = NULL), 4))
+names(tt) <- c(paste("A", pt$arch, pt$h2), paste("B", pt$arch, pt$h2))
+stopifnot(n_contr == 8, all(pt[["n"]] == 15), length(train) == 375, length(cand) == 250)
+# Corrected t for overlapping random splits (Nadeau and Bengio 2003, Machine Learning 52:239-281;
+# not cited in the text, no bib entry): the variance of the mean of n paired differences
+# s^2 / n becomes s^2 * (1/n + n_test/n_train). With se = s / sqrt(n) this is t / sqrt(n * (1/n + n_test/n_train)).
+vf_nb <- 1 / 15 + length(cand) / length(train)           # 1/15 + 250/375
+t_nb  <- tt / sqrt(15 * vf_nb)
+knitr::kable(fmt(data.frame(contrast = names(tt), t = tt, `t corrected` = t_nb,
+                            row.names = NULL, check.names = FALSE), 4))
 
 #' 
 #' @tbl-genpred-paired and @fig-genpred-accuracy give the result. At $h^2 = 0.5$ under the
 #' oligogenic architecture, BayesB's mean accuracy is `r f4(oB5[["BayesB - GBLUP"]])`
-#' (s.e. `r f4(oB5[["se B"]])`) above GBLUP's -- the gap the model was built to close -- and
-#' BayesA's is `r f4(oB5[["BayesA - GBLUP"]])` (s.e. `r f4(oB5[["se A"]])`). For BayesB in
-#' this cell the paired $t$ statistic is `r sprintf("%.3f", tt[["B oligogenic 0.5"]])` and the
-#' two-sided $p$-value is `r fmt_sci(pv[["B oligogenic 0.5"]])`, which @tbl-genpred-paired-values
-#' prints as $< 0.0001$. At $h^2 = 0.2$
-#' under the same architecture BayesB's difference is `r f4(oB2[["BayesB - GBLUP"]])`
-#' (s.e. `r f4(oB2[["se B"]])`), i.e. a difference inside its standard error, and BayesA's is
-#' `r f4(oB2[["BayesA - GBLUP"]])` (s.e. `r f4(oB2[["se A"]])`). Under the
+#' (naive s.e. `r f4(oB5[["se B"]])`) above GBLUP's, the cell in which the point-mass prior was
+#' expected on general grounds to help, and BayesA's is `r f4(oB5[["BayesA - GBLUP"]])`
+#' (naive s.e. `r f4(oB5[["se A"]])`). For BayesB in this cell the ratio of the mean
+#' difference to its naive s.e. is `r sprintf("%.1f", tt[["B oligogenic 0.5"]])`, and
+#' `r sprintf("%.1f", t_nb[["B oligogenic 0.5"]])` once the variance is inflated for the overlap of the splits
+#' (@tbl-genpred-paired-values); because the splits overlap, the naive ratio overstates how
+#' precisely the difference is known, and the result is read as the sign and size of the
+#' difference over these splits of one population, not as a significance. Under `R2 = 0.5`, at
+#' $h^2 = 0.2$ under the same architecture BayesB's difference is `r f4(oB2[["BayesB - GBLUP"]])`
+#' (naive s.e. `r f4(oB2[["se B"]])`), i.e. a difference inside its standard error, and BayesA's is
+#' `r f4(oB2[["BayesA - GBLUP"]])` (naive s.e. `r f4(oB2[["se A"]])`). Under the
 #' polygenic architecture BayesB's differences are `r f4(pP5[["BayesB - GBLUP"]])` at
-#' $h^2 = 0.5$ and `r f4(pA2[["BayesB - GBLUP"]])` at $h^2 = 0.2$, at
+#' $h^2 = 0.5$ and `r f4(pA2[["BayesB - GBLUP"]])` at $h^2 = 0.2$ (the latter again under `R2 = 0.5`), at
 #' `r round(abs(pP5[["BayesB - GBLUP"]] / pP5[["se B"]]), 1)` and
-#' `r round(abs(pA2[["BayesB - GBLUP"]] / pA2[["se B"]]), 1)` standard errors from zero; BayesA's at $h^2 = 0.2$ is `r f4(pA2[["BayesA - GBLUP"]])`
-#' (s.e. `r f4(pA2[["se A"]])`).
+#' `r round(abs(pA2[["BayesB - GBLUP"]] / pA2[["se B"]]), 1)` naive standard errors from zero; BayesA's at $h^2 = 0.2$ is `r f4(pA2[["BayesA - GBLUP"]])`
+#' (naive s.e. `r f4(pA2[["se A"]])`).
 #' 
-#' The table holds `r n_contr` paired contrasts (2 methods against GBLUP in each of 4 cells),
-#' each a two-sided paired $t$ test on 15 splits (14 d.f.). The Bonferroni threshold for the
-#' family of `r n_contr` is $0.05/`r n_contr` =$ `r f4(alpha_bonf)`; the contrasts with
-#' $p$ below it are `r paste(names(pv)[pv < alpha_bonf], collapse = "; ")` (labels: method,
-#' architecture, $h^2$; $p$ in the chunk above). BayesB at the oligogenic architecture
+#' The table holds `r n_contr` paired contrasts (2 methods against GBLUP in each of 4 cells).
+#' No $p$-value or multiplicity adjustment is reported: either would carry a precision the
+#' overlapping splits of one $g$ do not have. BayesB at the oligogenic architecture
 #' and $h^2 = 0.5$ is the contrast the opening of this section singles out on general grounds (the regime
 #' the point-mass prior exists for), not a registered one; every other contrast was read off the table afterwards,
 #' and the statements about them here are exploratory. The two BayesA
 #' differences at $h^2 = 0.2$ are negative in both architectures
-#' (`r f4(pA2[["BayesA - GBLUP"]])` polygenic, `r f4(oB2[["BayesA - GBLUP"]])` oligogenic;
-#' $p$ = `r round(pv[["A polygenic 0.2"]], 3)` and `r round(pv[["A oligogenic 0.2"]], 3)`,
-#' unadjusted). Against the Bonferroni threshold the polygenic one
-#' `r if (pv[["A polygenic 0.2"]] < alpha_bonf) "passes" else "does not pass"` and the oligogenic one
-#' `r if (pv[["A oligogenic 0.2"]] < alpha_bonf) "passes" else "does not pass"`; the sweep
-#' cannot say whether BayesA loses at $h^2 = 0.2$, only that the sign is the same in both
-#' architectures.
+#' (`r f4(pA2[["BayesA - GBLUP"]])` polygenic, `r f4(oB2[["BayesA - GBLUP"]])` oligogenic, at ratios
+#' `r sprintf("%.1f", tt[["A polygenic 0.2"]])` and `r sprintf("%.1f", tt[["A oligogenic 0.2"]])`
+#' to their naive s.e.). The sweep cannot say whether BayesA loses at $h^2 = 0.2$, only that the sign is
+#' the same in both architectures under `R2 = 0.5`, the mismatch with the true $h^2$ declared above.
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-genpred-r2match
+#| tbl-cap: "The $h^2 = 0.2$ cells of @tbl-genpred-paired with the BayesA and BayesB priors at `R2 = 0.5` (the sweep of @tbl-genpred-paired) and at `R2 = 0.2` (matched to $h^2$). Same 15 seeds, noise draws and splits per row; GBLUP is the same fit in both (asserted). One row per architecture; `A` and `B` are BayesA and BayesB, and each column of a mean paired difference from GBLUP is followed by `se`, its naive standard error over the 15 splits of one $g$."
+r2m <- read.csv(book_data("genomic_prediction_r2match.csv"))
+a2  <- subset(acc, h2 == 0.2)
+stopifnot(nrow(r2m) == nrow(a2), all(r2m$arch == a2$arch), all(r2m$rep == a2$rep),
+          isTRUE(all.equal(r2m$GBLUP, a2$GBLUP, tolerance = 1e-12)))
+r2t <- do.call(rbind, lapply(c("polygenic", "oligogenic"), function(a) {
+  i <- a2$arch == a
+  d <- function(x, y) c(mean(x[i] - y[i]), se(x[i] - y[i]))
+  data.frame(arch = a,
+    `A, R2 = 0.5` = d(a2$BayesA, a2$GBLUP)[1], `se` = d(a2$BayesA, a2$GBLUP)[2],
+    `A, R2 = 0.2` = d(r2m$BayesA, r2m$GBLUP)[1], `se ` = d(r2m$BayesA, r2m$GBLUP)[2],
+    `B, R2 = 0.5` = d(a2$BayesB, a2$GBLUP)[1], `se  ` = d(a2$BayesB, a2$GBLUP)[2],
+    `B, R2 = 0.2` = d(r2m$BayesB, r2m$GBLUP)[1], `se   ` = d(r2m$BayesB, r2m$GBLUP)[2],
+    check.names = FALSE)
+}))
+knitr::kable(fmt(r2t, 4))
+
+#' 
+#' With the prior matched to $h^2 = 0.2$ (@tbl-genpred-r2match) the BayesA differences are
+#' `r f4(r2t[["A, R2 = 0.2"]][1])` (polygenic) and `r f4(r2t[["A, R2 = 0.2"]][2])` (oligogenic),
+#' against `r f4(r2t[["A, R2 = 0.5"]][1])` and `r f4(r2t[["A, R2 = 0.5"]][2])` under `R2 = 0.5`: the negative sign
+#' read from @tbl-genpred-paired came mostly from the mismatch and is not a finding about BayesA at $h^2 = 0.2$.
+#' BayesB's oligogenic difference moves from `r f4(r2t[["B, R2 = 0.5"]][2])` to
+#' `r f4(r2t[["B, R2 = 0.2"]][2])` (naive s.e. `r f4(r2t[["se   "]][2])`): at a matched prior the
+#' point-mass prior helps on the oligogenic trait at $h^2 = 0.2$ too, and the earlier reading of that cell, "inside its
+#' standard error", was a property of the mismatched prior. The polygenic BayesB difference stays at
+#' `r f4(r2t[["B, R2 = 0.2"]][1])`. Matching `R2` to $h^2$ is possible here because $h^2$ is known; in practice it is not.
+#' 
+#' **Replication over founder draws.** The single $g$ per architecture is removed in a second cached sweep
+#' (`regenerate.R genpred_founders`): 20 draws of the 25 + 25 founder lines, seeds $1, \dots, 20$ (seed 1 is this chapter's
+#' population), each with its own polygenic trait and its own three QTL and effects, three random 60/40 splits per cell and draw, all
+#' at `R2 = 0.5` as in the first sweep. The splits of a draw are averaged first, so the replicates in @tbl-genpred-founders
+#' are the 20 founder draws, and the $t$ is the mean of the 20 draw-level differences over its standard error.
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-genpred-founders
+#| tbl-cap: "Prediction accuracy over 20 founder draws (seeds 1 to 20; three random splits per draw and cell, averaged within the draw), `R2 = 0.5` for BayesA and BayesB. `GBLUP`: mean accuracy; for each method the mean difference from GBLUP over the 20 draws, the ratio $t$ of that mean to its standard error over the draws, and the number of draws (of 20) in which the difference is positive. Each draw has its own $g$ (and, for the oligogenic arm, its own three QTL), so the standard error is over independent populations; with 20 draws and 8 contrasts, none of it is a registered test."
+fo <- read.csv(book_data("genomic_prediction_founders.csv"))
+fo$dA <- fo$BayesA - fo$GBLUP; fo$dB <- fo$BayesB - fo$GBLUP
+fm <- aggregate(cbind(GBLUP, dA, dB) ~ founder + arch + h2, fo, mean)
+stopifnot(length(unique(fm$founder)) == 20, nrow(fm) == 20 * 4,
+          all(table(fo$founder, fo$arch, fo$h2) == 3))
+tf <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
+  d <- fm[fm$arch == cells$arch[i] & fm$h2 == cells$h2[i], ]
+  data.frame(arch = cells$arch[i], h2 = cells$h2[i], GBLUP = mean(d$GBLUP),
+             `A - GBLUP` = mean(d$dA), `t A` = mean(d$dA) / se(d$dA), `n > 0 A` = sum(d$dA > 0),
+             `B - GBLUP` = mean(d$dB), `t B` = mean(d$dB) / se(d$dB), `n > 0 B` = sum(d$dB > 0),
+             check.names = FALSE)
+}))
+oth <- data.frame(contrast = c(paste("A", tf$arch, tf$h2), paste("B", tf$arch, tf$h2)),
+                  t = c(tf[["t A"]], tf[["t B"]]),
+                  n_pos = c(tf[["n > 0 A"]], tf[["n > 0 B"]]))
+oth <- oth[oth$contrast != "B oligogenic 0.5", ]
+knitr::kable(fmt(tf, 4))
+
+#' 
+#' Over independent founder draws the oligogenic BayesB difference at $h^2 = 0.5$ is
+#' `r f4(tf[tf$arch == "oligogenic" & tf$h2 == 0.5, "B - GBLUP"])`, positive in
+#' `r tf[tf$arch == "oligogenic" & tf$h2 == 0.5, "n > 0 B"]` of 20 draws, with $t$ =
+#' `r sprintf("%.1f", tf[tf$arch == "oligogenic" & tf$h2 == 0.5, "t B"])`
+#' (@tbl-genpred-founders); the direction found on this chapter's population holds across populations,
+#' and the size is smaller than the `r f4(oB5[["BayesB - GBLUP"]])` of the 15 splits of one draw (@tbl-genpred-paired). Of the other seven contrasts the largest ratio in absolute value is
+#' `r sprintf("%.1f", oth$t[which.max(abs(oth$t))])` (`r oth$contrast[which.max(abs(oth$t))]`), and the
+#' number of draws with a positive difference runs from `r min(oth$n_pos)` to `r max(oth$n_pos)` of 20; read
+#' as a descriptive scale for this design, not as a test. The sweep of 20 draws did not refit at `R2 = 0.2`.
 #' 
 #' The polygenic result is not evidence that the alphabet rarely helps. It is
 #' @sec-genpred-truth restated: on the polygenic arm the trait was *generated* from
 #' one shared marker variance, so GBLUP's prior is the true one and no competitor can
 #' do better than match it. What the cells support is the narrower statement that
-#' BayesB's difference from GBLUP is within
+#' BayesB's ratio to its naive s.e. is within
 #' `r round(max(abs(tt[c("B polygenic 0.2", "B polygenic 0.5", "B oligogenic 0.2")])), 1)`
-#' standard errors of zero in every cell except the oligogenic one at $h^2 = 0.5$, where it
-#' is positive. One oligogenic
+#' (under `R2 = 0.5`) in every cell except the oligogenic one at $h^2 = 0.5$, where the difference is
+#' positive. One oligogenic
 #' architecture and two heritabilities do not establish how either method behaves for other
 #' architectures.
+#' 
+#' GBLUP's own accuracy hardly depends on the architecture: at $h^2 = 0.5$ its mean is
+#' `r f3(oG5)` on the oligogenic trait and `r f3(pG5)` on the polygenic one, and at $h^2 = 0.2$
+#' `r f3(oG2)` and `r f3(pG2)`. The assumptions above name the causal-set design as what makes the accuracies a
+#' best case. The near-equal GBLUP accuracy points to a second feature, that the 2000 markers
+#' span at most $L - 2$ dimensions in the hybrids (@eq-genpred-rank), so each causal marker is
+#' collinear with many others through the finite number of lines and a ridge fit over all markers
+#' captures it. That reading was not tested here.
 #' 
 #' ### `pi` was fixed, not tuned {#sec-genpred-pi}
 #' 
@@ -1139,12 +1356,15 @@ knitr::kable(fmt(data.frame(pi = pit$pi, pit$BayesB), 4))
 wide <- reshape(sens, idvar = "rep", timevar = "pi", direction = "wide")
 d_top <- wide[["BayesB.0.995"]] - wide[["BayesB.0.5"]]
 d_95  <- wide[["BayesB.0.995"]] - wide[["BayesB.0.95"]]
+stopifnot(length(unique(sens$rep)) == 8)      # the caption of tbl-genpred-pi says 8 paired splits
 
 #' 
 #' Over the sweep the mean accuracy rises with `pi` at each step (@tbl-genpred-pi). The
+#' `r length(unique(sens$rep))` splits are random splits of the same $N$ hybrids with one $\mathbf{g}$ and overlap, so the
+#' standard errors below are naive (as in @sec-genpred-sweep). The
 #' paired difference between `pi` = 0.995 and 0.5 is `r f4(mean(d_top))`
-#' (s.e. `r f4(se(d_top))`), and between 0.995 and 0.95 `r f4(mean(d_95))`
-#' (s.e. `r f4(se(d_95))`), against a split-to-split s.d. of about
+#' (naive s.e. `r f4(se(d_top))`), and between 0.995 and 0.95 `r f4(mean(d_95))`
+#' (naive s.e. `r f4(se(d_95))`), against a split-to-split s.d. of about
 #' `r f3(mean(pit$BayesB[, "sd"]))` within a value of `pi`. The sweep never reaches the
 #' nominal truth, so it shows that a sparser prior helped up to 0.995, not what happens at
 #' 0.9985. The entry for `pi` = 0.95 (`r f3(pit$BayesB[pit$pi == 0.95, "mean"])`) is not the
@@ -1157,8 +1377,9 @@ d_95  <- wide[["BayesB.0.995"]] - wide[["BayesB.0.95"]]
 #' `r f4(mean(d_top))` against 0.995. That reads as `pi` being worth cross-validating
 #' rather than agonising over, on this one architecture and heritability.
 #' 
-#' The obvious alternative is to stop choosing it. BayesC$\pi$ [@habier2011] keeps
-#' BayesB's spike-and-slab prior but treats $\pi$ as unknown and estimates it from the
+#' The obvious alternative is to stop choosing it. BayesC$\pi$ [@habier2011] keeps the
+#' point mass at zero but gives every marker in the model one common variance, where BayesB
+#' gives each its own (@sec-genpred-bayes), and treats $\pi$ as unknown and estimates it from the
 #' data; `bWGR::BayesCpi()` has no `pi` argument and returns an estimate. The bWGR paper
 #' [@xavier2019bwgr] lists Metropolis-Hastings among the samplers of the package for
 #' BayesC$\pi$ and BayesD$\pi$ without saying which parameter that step updates, so
@@ -1181,41 +1402,135 @@ cpi <- t(sapply(1:5, function(s) {
     acc_BayesCpi_oligogenic = cor(as.numeric(M[cand, ] %*% co$b), g_ol[cand]),
     acc_BayesB_pi0.95_oligogenic = cor(as.numeric(M[cand, ] %*% ob$b), g_ol[cand]))
 }))
+stopifnot(nrow(cpi) == 5)                      # "five seeds" in the caption and the text
 knitr::kable(fmt(t(rbind(mean = colMeans(cpi), sd = apply(cpi, 2, sd))), 4))
 
 #' 
 #' The estimated exclusion probability is `r f3(mean(cpi[, "pi_hat_polygenic"]))` for the trait with
 #' 2000 causal markers and `r f3(mean(cpi[, "pi_hat_oligogenic"]))` for the effectively monogenic one
 #' (s.d. `r f3(sd(cpi[, "pi_hat_polygenic"]))` and `r f3(sd(cpi[, "pi_hat_oligogenic"]))` over five
-#' seeds): the same value for both, far from either nominal truth. The accuracy on the oligogenic trait is
-#' `r f3(mean(cpi[, "acc_BayesCpi_oligogenic"]))` for BayesC$\pi$ against
+#' seeds): the same value for both, far from either nominal truth. The five seeds refit the same
+#' data (one split, one noise draw, one set of effects per trait), so the s.d. is the variance
+#' between chains, not between splits or noise draws, and each fit is one chain of 1500
+#' iterations, the first 500 discarded; convergence summaries follow (@tbl-genpred-chain-splits, @tbl-genpred-chain-long). A value
+#' this similar for two traits so different, with a small s.d., is what a posterior dominated
+#' by the prior or by the model structure would give; this chapter did not decompose the estimate
+#' into prior and data. That the `r length(train)` records span at most `r rank_375` dimensions
+#' (@eq-genpred-rank) against `r book_cfg$m` markers makes it plausible that little in the data
+#' speaks to $\pi$ specifically, but that is a hypothesis. The accuracy on the oligogenic
+#' trait is `r f3(mean(cpi[, "acc_BayesCpi_oligogenic"]))` for BayesC$\pi$ against
 #' `r f3(mean(cpi[, "acc_BayesB_pi0.95_oligogenic"]))` for BayesB at the fixed $\pi = 0.95$, which
-#' is a fixed guess rather than the nominal truth. With 375 records and
-#' 2000 markers little in the data seems to speak to $\pi$ specifically -- the training
-#' rows have only `r rank_train` independent dimensions (@eq-genpred-rank) -- but this chapter
-#' did not decompose the estimate into prior and data. On this evidence estimating $\pi$ is
-#' not a substitute for choosing it here, and the sweep above remains the route used.
+#' is a fixed guess rather than the nominal truth. The two models differ in the slab (common
+#' against marker-specific variance, as defined by @habier2011; the `bWGR` implementation was not
+#' checked against that definition) as well as in $\pi$ (estimated against fixed), so
+#' the difference in accuracy cannot be assigned to $\pi$ alone. On this evidence, one chain per seed on one split
+#' of one trait per architecture, estimating $\pi$ is not a substitute for choosing it here,
+#' and the sweep of @sec-genpred-sweep remains the route used.
+#' 
+#' `bWGR` returns only the posterior means (`b`, `hat`, `vb`, `ve`, `h2`, and for BayesC$\pi$ `pi`
+#' and `d`), not the draws, so a trace or an effective sample size cannot be computed from its
+#' output. Two diagnostics that use only the returned means were run instead. First, three chains
+#' (different seeds) on each of five different splits, for BayesC$\pi$ on both traits
+#' (@tbl-genpred-chain-splits): the chain-to-chain s.d. within a split against the s.d. between
+#' splits, and the smallest correlation, among the candidates, between the predictions of two
+#' chains of the same split. Second, one fit of 1500 iterations against one of 10000 (first 2000
+#' discarded) on the opening split (@tbl-genpred-chain-long): if the 1500-iteration value were
+#' unconverged, the long chain would move it.
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-genpred-chain-splits
+#| tbl-cap: "BayesC$\\pi$ over five splits (seed $700 + s$, 375 training hybrids; the noise of each trait drawn after the split) and three chains per split (seeds $900 + 10 s + k$). `between`: s.d. over the five splits of the chain-mean value; `within`: root mean square over splits of the s.d. across the three chains; `min cor`: smallest correlation among the candidates between the predictions of two chains of one split (not defined for `pi_hat`, shown as NA). Same $g$ throughout."
+chain_one <- function(s, trait) {
+  gg <- if (trait == "polygenic") g else g_ol
+  set.seed(700 + s)
+  tr <- sample.int(N, floor(0.6 * N)); cd <- setdiff(seq_len(N), tr)
+  ys <- gg + rnorm(N, 0, sqrt((1 - h2) / h2))
+  fits <- lapply(1:3, function(k) {
+    set.seed(900 + 10 * s + k)
+    BayesCpi(ys[tr], M[tr, ], it = 1500, bi = 500, df = 5, R2 = 0.5)
+  })
+  P <- vapply(fits, function(f) as.numeric(M[cd, ] %*% f$b), numeric(length(cd)))
+  c(pi_hat = mean(vapply(fits, function(f) f$pi, 1)),
+    pi_sd  = sd(vapply(fits, function(f) f$pi, 1)),
+    acc    = mean(apply(P, 2, cor, gg[cd])),
+    acc_sd = sd(apply(P, 2, cor, gg[cd])),
+    min_cor = min(cor(P)[upper.tri(cor(P))]))
+}
+chain_sp <- lapply(c(polygenic = "polygenic", oligogenic = "oligogenic"),
+                   function(tt) t(vapply(1:5, chain_one, numeric(5), trait = tt)))
+ch_tab <- do.call(rbind, lapply(names(chain_sp), function(tt) {
+  x <- chain_sp[[tt]]
+  data.frame(trait = tt, quantity = c("pi_hat", "accuracy"),
+             mean    = c(mean(x[, "pi_hat"]), mean(x[, "acc"])),
+             between = c(sd(x[, "pi_hat"]),   sd(x[, "acc"])),
+             within  = c(sqrt(mean(x[, "pi_sd"]^2)), sqrt(mean(x[, "acc_sd"]^2))),
+             `min cor` = c(NA, min(x[, "min_cor"])), check.names = FALSE)
+}))
+knitr::kable(fmt(ch_tab, 4))
+
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-genpred-chain-long
+#| tbl-cap: "One fit of 1500 iterations (500 discarded, as everywhere in the chapter) and one of 10000 (2000 discarded) on the opening split, 375 training hybrids, $h^2 = 0.5$: candidate accuracy, the estimated exclusion probability $\\hat\\pi$ (BayesC$\\pi$ only), and the correlation among the candidates between the two predictions."
+long_one <- function(label, yv, gv, fit, ...) {
+  set.seed(950); a <- fit(yv[train], M[train, ], it = 1500,  bi = 500,  ...)
+  set.seed(951); b <- fit(yv[train], M[train, ], it = 10000, bi = 2000, ...)
+  pa <- as.numeric(M[cand, ] %*% a$b); pb <- as.numeric(M[cand, ] %*% b$b)
+  data.frame(fit = label, acc_1500 = cor(pa, gv[cand]), acc_10000 = cor(pb, gv[cand]),
+             pi_1500 = if (is.null(a$pi)) NA else a$pi,
+             pi_10000 = if (is.null(b$pi)) NA else b$pi, cor_pred = cor(pa, pb))
+}
+ch_long <- rbind(
+  long_one("BayesCpi polygenic",   y,    g,    BayesCpi, df = 5, R2 = 0.5),
+  long_one("BayesCpi oligogenic",  y_ol, g_ol, BayesCpi, df = 5, R2 = 0.5),
+  long_one("BayesB pi = 0.95 oligogenic", y_ol, g_ol, BayesB, pi = 0.95, df = 5, R2 = 0.5),
+  long_one("BayesA oligogenic",    y_ol, g_ol, BayesA, df = 5, R2 = 0.5))
+knitr::kable(fmt(ch_long, 4))
+
+#' 
+#' Across three chains and five splits, BayesC$\pi$'s $\hat\pi$ is `r f3(ch_tab[ch_tab$trait == "polygenic" & ch_tab$quantity == "pi_hat", "mean"])` for the polygenic
+#' and `r f3(ch_tab[ch_tab$trait == "oligogenic" & ch_tab$quantity == "pi_hat", "mean"])` for the oligogenic trait, with a chain-to-chain s.d. of about
+#' `r f4(max(ch_tab[ch_tab$quantity == "pi_hat", "within"]))` and a split-to-split s.d. of about
+#' `r f4(max(ch_tab[ch_tab$quantity == "pi_hat", "between"]))` (@tbl-genpred-chain-splits). The predictions of the three chains of one split
+#' correlate at no less than `r f4(min(ch_tab[["min cor"]], na.rm = TRUE))` among the candidates, and the accuracy varies
+#' `r round(min(ch_tab[ch_tab$quantity == "accuracy", "between"] / ch_tab[ch_tab$quantity == "accuracy", "within"]))`-fold or more (s.d.) between splits than between chains. A 10000-iteration chain moves $\hat\pi$
+#' by at most `r f4(max(abs(ch_long$pi_1500 - ch_long$pi_10000), na.rm = TRUE))` and
+#' the accuracy by at most `r f4(max(abs(ch_long$acc_1500 - ch_long$acc_10000)))`
+#' (@tbl-genpred-chain-long). So, for these fits, 1500 iterations with 500 discarded reproduce the longer run to the
+#' precision the chapter uses. The chain-to-chain s.d. of the accuracy is small against the split-to-split one, so
+#' the candidate ranking is not the chain's doing; for $\hat\pi$ the two s.d. are of the same small size (third decimal). A
+#' starting-value explanation of the near-identical $\hat\pi$ of the two traits is therefore not supported: the value is
+#' reproducible across chains, splits and chain length. What remains is the value itself, `r f3(mean(ch_tab[ch_tab$quantity == "pi_hat", "mean"]))` for two traits as different as these, which does
+#' not track the sparsity of the trait; this chapter did not decompose it into prior and data. These summaries use posterior means, so
+#' they cannot show a chain stuck inside one mode of the posterior, which only the draws would reveal.
 #' 
 #' ## From GEBVs to `stage1_build()` {#sec-genpred-handoff}
 #' 
 #' Everything above ends where @sec-simulating-crosses's contract begins. Training
 #' happened once, on the historical population's markers and phenotypes; the
 #' candidates below never contributed a phenotype to that fit, and their predicted
-#' values are produced entirely from marker dosages. The contract
-#' (@tbl-stage1-contract; `R/10_stage1.R`) takes `X`, `ped` and `traits` with one row per
-#' hybrid and `traits` an $N \times$ `n_traits` matrix of standardised predicted values;
-#' `stage1_build()` itself adds the id column. So the hand-off has to cut `X` and `ped` to
+#' values are produced entirely from marker dosages. Stage 1 hands `X`, `f`, `hybrids` and
+#' `fL` to stage 2 (@tbl-stage1-contract); `stage1_build()` (`R/10_stage1.R`) takes `X`, `ped`
+#' and `traits` (and `fL`, optional) with one row per
+#' hybrid and `traits` an $N \times$ `n_traits` matrix of standardised predicted values, and
+#' itself adds the id column. So the hand-off has to cut `X` and `ped` to
 #' the candidates along with the predictions, pass one column per trait without an id
-#' column, and accept that the result is a candidate pool of 250 hybrids with ids
-#' renumbered $1, \dots, 250$ (the line ids are kept), not the 625: the 375 training hybrids
-#' are not in it, and $N$ becomes 250 for any later chapter fed this object:
+#' column, and accept that the result is a candidate set of `r length(cand)` hybrids with ids
+#' renumbered $1, \dots, `r length(cand)`$ (the line ids are kept), not the `r N`: the
+#' `r length(train)` training hybrids are not in it. $N$ becomes `r length(cand)` for any
+#' chapter fed this object, the frozen allele-frequency base `p0` and the random-subset reference of
+#' stage 2 are computed on those `r length(cand)` hybrids, and, since no `fL` is passed, the
+#' line-level quantities $\theta_A$, $\theta_B$, $\theta_{AB}$ are not available. For the same reason the `fL` field of the object built here is `NULL`, and the line route and `sel_de_fast()` of @sec-choosing, which need it, cannot run on it; a reader who holds the line-level coancestry (an $L \times L$ matrix indexed by the same line ids as `ped$a` and `ped$b`, here `ctx[["fL"]]`) supplies it by adding `fL = ctx[["fL"]]` to the `stage1_build()` call below. The predictor handed over
+#' is the GBLUP prediction of the opening split, `u_hat[cand]`, because the reliabilities
+#' `fit[["rel"]]` that the last paragraph of this section recommends storing exist for that fit only
+#' (`gblup()` returns them; the `bWGR` fits above do not):
 #' 
 ## -----------------------------------------------------------------------------
 #| label: genpred-handoff
 cand_X   <- ctx$X[cand, ]
 cand_ped <- ctx$ped[cand, ]
-traits_B <- data.frame(trait1 = as.numeric(scale(predB)))   # one trait, standardised
-s1 <- stage1_build(cand_X, cand_ped, traits_B)
+traits_G <- data.frame(trait1 = as.numeric(scale(u_hat[cand])))   # one trait, standardised GBLUP
+s1 <- stage1_build(cand_X, cand_ped, traits_G)
 stopifnot(nrow(s1[["X"]]) == length(cand),
           dim(s1[["f"]]) == rep(length(cand), 2),
           identical(names(s1[["hybrids"]]), c("hybrid", "line_A", "line_B", "trait1")),
@@ -1225,15 +1540,15 @@ head(s1[["hybrids"]])
 
 #' 
 #' Two things the contract carries that this chunk does not do. First, it is one trait:
-#' `ctx$index`, which every later chapter selects on, is a single index built by
+#' `ctx$index`, on which the chapters that select on a `ctx` operate, is a single index built by
 #' `build_ctx()` from the standardised multi-trait matrix (@sec-simulating-crosses), and
 #' the multi-trait fit that would give it -- one fit per trait, then the index step -- is not
 #' run here. Second, passing all 625 rows (training hybrids included) would need their
 #' predicted values, which are in-sample fits, not predictions.
 #' 
 #' The second consumer of predicted values is `ocs_quadprog(f, gebv, lambda, ...)` of
-#' @sec-ocs, whose argument `gebv` is a merit vector with a coancestry matrix `f` of the same
-#' dimension; `s1[["f"]]` and the 250 predictions have that shape, and this chapter does
+#' @sec-ocs (a later chapter), whose argument `gebv` is a merit vector with a coancestry matrix `f` of the same
+#' dimension; `s1[["f"]]` and the `r length(cand)` predictions have that shape, and this chapter does
 #' not run it. Its `lambda` is the optimal contribution selection (OCS) penalty on coancestry, not the
 #' $\lambda = \sigma^2_e/\sigma^2_u$ of the mixed model equations (@eq-genpred-mme).
 #' 
@@ -1253,14 +1568,17 @@ head(s1[["hybrids"]])
 #' comparison below is of orders of magnitude only. The mean accuracies of
 #' @tbl-genpred-cv, at 289 training records, are `r f3(cvm[["CV2"]])` for CV2,
 #' `r f3(cvm[["CV1"]])` for CV1 and `r f3(cvm[["CV0"]])` for CV0, on one simulated population
-#' and one trait. CV2 falls between 0.9 and 1 of Finding 5's grid and CV1 between 0.5 and 0.7;
-#' CV0 falls below the grid. (The accuracy of the opening split, `r f3(acc9)`, is one draw
-#' with 375 records and is not the CV2 figure.) Which of the three schemes a programme faces is
+#' and one trait. CV2 is close to the $r = 0.9$ point of Finding 5's grid, CV1 lies between its
+#' 0.5 and 0.7 points, and CV0 lies below the 0.5 point; the distance of CV2 from the 0.9 point is of the order of
+#' one standard error of @tbl-genpred-cv, so "close to" is the claim, not which side of 0.9. (The accuracy of the opening split, `r f3(acc9)`, is one draw
+#' with `r length(train)` records and is not the CV2 figure.) Which of the three schemes a programme faces is
 #' not in these data: it depends on how the programme builds its training set. Published
-#' accuracies in the same design are higher for the hard schemes -- @sec-mating-genomic records
-#' grain-yield accuracies of 0.91, 0.85 and 0.77 for T2, T1 and T0 [@technow2014] against
-#' simulated T0 accuracies of 0.10 to 0.15 there, and attributes the gap to family structure that
-#' the simulated generator lacks -- so the CV0 of this chapter is not a forecast for a real
+#' accuracies in the same design are higher for the hard schemes -- @technow2014 report
+#' grain-yield cross-validation accuracies from 0.75 to 0.92, highest when both parents of a test
+#' hybrid were in the training set and lowest when neither was -- against simulated T0
+#' accuracies of 0.10 to 0.15 in @sec-mating-genomic (a later chapter), which gives the published values
+#' and offers family structure that the simulated generator lacks as a candidate explanation of
+#' the gap, not tested there -- so the CV0 of this chapter is not a forecast for a real
 #' programme, and nothing here says that the low end of Finding 5's grid is the realistic one.
 #' 
 #' The errors are structured by relatedness rather than white. The statistic is the Pearson
@@ -1289,7 +1607,11 @@ knitr::kable(fmt(data.frame(statistic = names(es), value = es, row.names = NULL)
 #' `r f3(mean(R40[, "err_f"]))` (s.d. `r f3(sd(R40[, "err_f"]))`), and the permutation null has
 #' mean `r f4(mean(null_err))`, s.d. `r f4(sd(null_err))` and maximum `r f4(max(null_err))`. Pairs of
 #' candidates that are more related therefore have more correlated prediction errors, as
-#' Finding 5 assumed, in this simulation. The pairs are not independent, so the permutation
+#' Finding 5 assumed, in this simulation. This sign is expected rather than discovered: the
+#' prediction-error covariance of a mixed model is a function of $\mathbf{G}$ (the prediction error
+#' variance matrix), so candidates related through $\mathbf{G}$ have correlated errors by construction,
+#' and the statistic confirms that the simulated errors carry that structure in terms of $\mathbf{f}$;
+#' it is not an independent property of the predictions. The pairs are not independent, so the permutation
 #' distribution is a reference, not a sampling distribution for a formal test, and the
 #' statistic was not compared with the value that the error generator of Finding 5 imposes, so
 #' this chapter does not say whether the correlation here is smaller or larger than that. That a
@@ -1302,11 +1624,13 @@ knitr::kable(fmt(data.frame(statistic = names(es), value = es, row.names = NULL)
 #' Closing the "traits are given" gap opens several more, named here so they are
 #' not silently dropped:
 #' 
-#' - **Marker panel = causal set.** The trait is generated from the markers the
-#'   models are given, so every causal locus is genotyped and there is no linkage
-#'   disequilibrium between marker and QTL. Every accuracy in this chapter is a best
-#'   case in that respect; the finite accuracy here comes from training size, noise and the
-#'   rank bound of @eq-genpred-rank, not from a marker-QTL gap.
+#' - **Marker panel = causal set** (assumption A5 of @sec-genomic-era). The trait is generated
+#'   from the markers the models are given, so every causal locus is genotyped and there is no
+#'   marker-QTL gap and no linkage disequilibrium in the generator. Every accuracy in this
+#'   chapter is a best case in that respect. What does limit the accuracy here, training size,
+#'   noise and possibly the rank bound of @eq-genpred-rank (a candidate explanation, tested only weakly in
+#'   @sec-hybrid-cv), is not separated into its parts by this chapter; and the markers are
+#'   collinear in the hybrids through the finite number of lines.
 #' - **Specific combining ability.** @sec-genpred-truth showed there is none in
 #'   `ctx$traits` to find: the trait is additive by construction, so a hybrid's
 #'   value is exactly the mean of its parents'. SCA is not merely unmodelled here,
@@ -1316,13 +1640,18 @@ knitr::kable(fmt(data.frame(statistic = names(es), value = es, row.names = NULL)
 #'   additive kernel only.
 #' - **One architecture, one noise stream per cell.** The oligogenic arm is one draw of
 #'   three effects (effectively monogenic), the polygenic arm one draw of `ctx$traits`;
-#'   replication in every table is over noise and splits, not over architectures. The
-#'   `pi` sweep has 8 replicates per value and BayesC$\pi$ 5 seeds. Gibbs chains are
-#'   seeded, but a different seed moves BayesA's marker variance by an order of magnitude
-#'   (@sec-genpred-bayes).
+#'   replication in every table but @tbl-genpred-founders is over noise and splits (which overlap and share one $\mathbf{g}$,
+#'   @sec-genpred-sweep), not over architectures; that table replicates over 20 founder draws,
+#'   each with one architecture draw, at `R2 = 0.5` only. The
+#'   `pi` sweep has `r length(unique(sens$rep))` replicates per value and BayesC$\pi$ `r nrow(cpi)` seeds on one
+#'   split. Gibbs chains are
+#'   single, seeded, and checked only through the chain-to-chain and 1500-against-10000 summaries
+#'   of @sec-genpred-sweep (posterior means only; no trace or effective sample size is available
+#'   from `bWGR`), and a different seed moves BayesA's marker variance
+#'   by an order of magnitude (@sec-genpred-bayes).
 #' - **Estimated variance components.** $h^2$ is supplied to `gblup()`, never
 #'   estimated, and $\lambda$ takes $\sigma^2_u = 1$ where the standardisation implies
-#'   about 1.11. A real fit gets $\lambda$ from REML on the training data, and the
+#'   about `r round(1 / mean(diag(G)), 2)`. A real fit gets $\lambda$ from REML on the training data, and the
 #'   implied accuracies of @sec-hybrid-cv inherit that estimate's uncertainty.
 #' - **Multivariate prediction.** `ctx$traits` has three correlated columns; this
 #'   chapter predicted one. A multi-trait Bayesian model borrows information
@@ -1332,7 +1661,7 @@ knitr::kable(fmt(data.frame(statistic = names(es), value = es, row.names = NULL)
 #'   axis for a factorial, but every scheme in it still samples training and
 #'   candidates from one generation. A programme selecting for the future
 #'   validates forward in time, on a later cycle than it trained on.
-#' - **Retraining across cycles.** @sec-cycles runs the *selection* side of a
+#' - **Retraining across cycles.** @sec-cycles (a later chapter) runs the *selection* side of a
 #'   multi-cycle programme with a fixed, perfect index. A model trained once and
 #'   never updated goes stale as the population it predicts drifts from the
 #'   population it was trained on.

@@ -44,8 +44,11 @@ Four policies, all applied to foreground-positive plants only:
 `rec_bg` is the natural-looking two-stage rule and it is wrong for the stated
 objective: stage 2 discards stage 1, so the minimum-drag plant is retained
 only by coincidence. Since donor dosage at BC3 is already 6.25% without any
-selection, background is not the binding constraint. In the paired re-run
-of P(drag <= 30 cM/gene AND IBD >= 0.90) at BC3 (common random numbers,
+selection, background is not the binding constraint. `rec_bg` depends on
+`rec_keep` (0.25 by default): the smaller the kept fraction, the closer it
+runs to `rec_drag`, so the comparison is at that default. In the paired
+re-run of P(summed drag <= 30 * k cM AND IBD >= 0.90) at BC3, a POOLED
+ceiling over the `k` targets, not a ceiling on each gene (common random numbers,
 `book/data/mabc_index_comparison.csv`, written by
 `inst/scripts/run_mabc.R --only=index_comparison`), `rec_drag` beats
 `rec_bg` at every cell; its cost is 0.26-1.19 points of mean IBD (mean 0.92),

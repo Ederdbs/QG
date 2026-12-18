@@ -18,6 +18,8 @@ A one-row data frame.
 }
 \description{
 The numbers to log every cycle and plot as a time series. Within-pool gene
-diversity should be defended; `F_ST` should be held inside a band, not
-maximised.
+diversity should be defended; `F_ST` should not be maximised. The arguments
+in the book (chapters on heterosis and on pipeline stages) are one-sided,
+against a high value; no lower edge, width or procedure for a band is
+established.
 }

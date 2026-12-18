@@ -29,15 +29,22 @@ of [gd_partition]; for a `d` that varies across loci `GD_BS` is the
 unweighted version of the divergence term and the identity holds for the
 weighted term only.
 
-Read the second term as a *bonus* and you will draw the wrong conclusion.
-`pA` and `pB` drifting apart from a common ancestral `p` are independent, so
-`E[pA pB] = p^2` and the expected total is `2 p (1 - p)` -- **invariant to
-fst**. Every unit of divergence gained is paid for, one for one, out of the
-shared term. Neutral divergence buys no heterosis at all.
+Do not read the second term as a *bonus*. The total is the expected dominance
+value of the F1, that is heterosis over the *inbred* mid-parent. If `pA` and
+`pB` drift apart independently from a common ancestral `p`, then
+`E[pA pB] = p^2` and, for a `d` independent of the frequencies, the expected
+total per locus is `2 d p (1 - p)` -- **invariant to fst**: in expectation
+what the divergence term gains the shared term loses. The invariance belongs
+to that comparator. Over the mid-parent of two random-mating pools (equally,
+over the mean of the within-pool crosses) the excess is
+`sum_k d_k (pA_k - pB_k)^2`, twice the divergence term, which for positive
+`d` does rise in expectation under neutral divergence.
 
-What buys heterosis is divergence that lands *on the dominance loci*: the
-total moves with the alignment between `d` and `(pA - pB)^2`, not with how
-far apart the pools are. Both claims are asserted in `test-dominance.R`.
+At fixed pool frequencies the total also depends on which loci carry which
+`d_k`: it is ordered by the covariance over loci between `d` and the F1
+heterozygosity `pA + pB - 2 pA pB`, of which the covariance between `d` and
+`(pA - pB)^2` is one part. `test-dominance.R` checks the neutral trade-off
+and an example of the dependence on placement.
 }
 \seealso{
 [gd_partition], whose `GD_T` and `GD_BS` these two terms are.

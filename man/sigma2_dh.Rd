@@ -7,7 +7,8 @@
 sigma2_dh(i, j, GL, beta)
 }
 \arguments{
-\item{i, j}{Parent line indices.}
+\item{i, j}{Parent line indices (`a`, `b` of the book's `sigma_DH(a, b)`;
+`i` is not the selection intensity of [usefulness_criterion]).}
 
 \item{GL}{Line genotype matrix coded 0/1.}
 

@@ -16,7 +16,7 @@ f1_sizing(n_F1 = 1:30, h_res = 0.05, n_loci_eff = 5000)
 \value{
 A data frame with `n_F1`; `p_loss_per_locus`, the probability that
   a segregating (parent, locus) pair loses one of its two alleles; and
-  `expected_loci_lost`, the expected number of parental alleles lost (one
+  `expected_alleles_lost`, the expected number of parental alleles lost (one
   per (parent, locus) pair that loses an allele), not the number of loci
   made monomorphic.
 }
@@ -46,5 +46,5 @@ monomorphic is therefore
 enumeration of the parental genotype classes), which is not "half of" the
 alleles lost: it carries the `(1 - h_res)` factor and the both-heterozygous
 term. At the defaults it is 0.928 at `n = 9` against 0.977 for the
-half-of-alleles-lost approximation. Column names are kept for the callers.
+half-of-alleles-lost approximation.
 }

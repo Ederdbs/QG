@@ -57,12 +57,17 @@ evaluations does not beat greedy on roughly 100 integer dimensions is a
 historical figure: no run of it is recorded in this repository and it is not
 reproduced here. What the book measured instead (book scale, 20 seeds, about
 30,000 evaluations): the default warm start finished +0.139 index units above
-a cold start, and below the best feasible greedy plan. The second half
-reverses with the budget: at the 1% budget, 10 seeds, the mean index was
-1.334 at 30,000 evaluations (NP 120, itermax 250; 0 of 10 above the best
-feasible fine-grid greedy, 1.4226), 1.438 at 120,000 (NP 120, itermax 1000;
-10 of 10 above) and 1.481 at the default 600,000 (NP 300, itermax 2000;
-10 of 10 above). The cold-versus-warm effect was measured at 30,000
+a cold start, and below the best feasible greedy plan of a 60-value sweep.
+The second half reverses with the budget, and the comparator depends on the
+number of `w` values swept: at the 1% budget, book scale, 10 seeds, the mean
+index was 1.334 at 30,000 evaluations (NP 120, itermax 250; 0 of 10 above the
+best feasible plan of the 60-value fine-grid greedy sweep, 1.4226), 1.438 at
+120,000 (NP 120, itermax 1000; 10 of 10 above the 60-value plan) and 1.481 at
+the default 600,000 (NP 300, itermax 2000; 10 of 10 above the 60-value plan).
+Against denser greedy sweeps over the same range the best feasible plan is
+1.4814 with 500 values (the DE mean at 600,000 is within 0.0001 of it; 5 of
+10 seeds above) and 1.5177 with 5,000 values (above every DE mean listed
+here). The DE passes only the 60-value plan. The cold-versus-warm effect was measured at 30,000
 evaluations only.
 
 The default seed grid is hard-coded (`w` = 0, 0.25, 0.5, 1, 2, 4, 8, 16),

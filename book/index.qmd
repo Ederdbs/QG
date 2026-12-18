@@ -27,17 +27,20 @@ Three of those words carry the entire argument.
 
 **Molecular.** The coancestry-based diversity metrics are computed on the Caballero & Toro molecular
 coancestry matrix $\mathbf{f}$, never on a VanRaden genomic relationship matrix $\mathbf{G}$.
-This is not a stylistic preference. $G$ is centered on its own population by
-construction, so the sum of all its elements is exactly zero; the group
-coancestry and the status number computed from it are zero and divergent by
-construction, and carry no information about the set. @sec-coancestry shows this
-happening.
+This is a choice of what the diversity budget measures, not a stylistic
+preference. $\mathbf{G}$ is centered on the frequencies of the population it is
+computed on, so over that population the sum of all its elements is exactly
+zero, and the group coancestry and the status number obtained by substituting
+it for $\mathbf{f}$ are zero and divergent by construction. On a subset the same
+substitution returns the drift of the subset's allele frequencies from the
+candidate set, which is not a coancestry. @sec-coancestry shows both.
 
 **Random.** The reference for "no loss" is the mean over random subsets of
 size $n_{sel}$, not the full candidate set. Comparing a selected set of 100
 against a candidate set of 2500 confounds a selection effect with a sampling effect, and
-the sampling effect alone can look like a loss of half a percent.
-@sec-baseline separates them.
+the sampling effect alone registers, in expectation, as a loss whose size depends on the panel.
+@sec-hp-cycle measures it on 20 of the book's 625 hybrids, and @sec-baseline
+separates the two effects.
 
 **Subject to.** The loss $\alpha$ is held under a *constraint*, not priced as a
 term in a weighted sum. When you write $\alpha_{\max} = 0.05$ you are saying "I accept losing five percent",
@@ -57,11 +60,16 @@ hybrid breeding departs from that setting in three ways:
   by construction, and the interesting heterozygosity lives in the F1 product,
   not in the parents.
 - The population is **permanently subdivided** into heterotic groups, and the
-  divergence between them is not a problem to be minimised -- it is the engine
-  of heterosis, to be *maintained*. A single pool-wide statistic cannot express
-  "conserve within, hold between". @sec-heterosis derives that claim as an identity
-  (under flat dominance, inbred parents and the complete factorial), and then
-  bounds it: divergence pays only where it coincides with dominance, and drifting
+  divergence between them is not a problem to be minimised -- it enters expected
+  heterosis through the loci with dominance, and is to be *monitored*, not held
+  as a target (@tbl-keystone). A
+  single pool-wide statistic cannot express "conserve within, monitor between".
+  Under flat dominance, inbred parents and the complete factorial, @sec-heterosis
+  derives that the between-pool part of gene diversity is one of the two additive
+  terms of expected heterosis per locus over the inbred mid-parent (the other is
+  the total gene diversity, which already contains it); this does not make a gain
+  in that part a gain in the sum. The chapter then bounds the role of divergence:
+  it pays only where it coincides with dominance, and drifting
   the pools apart buys no expected heterosis.
 - The candidates are **crosses of fixed lines**, so the progeny variance term
   that drives cross-selection criteria elsewhere collapses to zero, and the
@@ -90,33 +98,42 @@ is a link in it:
    falls on loci with dominance, and diversity within them is what the next cycle
    has to select on
    (@sec-subdivided, @sec-heterosis).
-2. Those two can move in opposite directions: under drift alone the first rises
-   while the second falls, an argument that does not cover selection. The
+2. Those two can move in opposite directions: under drift alone in two closed pools
+   of equal weight, in expectation, the first rises while the second falls, an argument that does not cover selection. The
    partition derived in @sec-subdivided and reported in @sec-catalogue is what
    makes that visible.
-3. Within-pool diversity is worth protecting because it is the raw material of
-   *response*: among A $\times$ B hybrids, genic variance is a sum over loci of
-   the within-pool part of gene diversity, weighted by squared effect
-   (@sec-response). The between-pool part of gene diversity does not enter it,
-   and neither quantity sees linkage disequilibrium, so a diversity constraint
-   protects variance only through its within-pool part and only if effect sizes
-   are unrelated to which loci lose diversity. Restricting rather than
+3. Within-pool diversity is worth protecting as the raw material of *response*.
+   What is derived is narrower and concerns genic variance, not response: for an
+   additive trait, over the complete A $\times$ B factorial of inbred lines, genic
+   variance is a sum over loci of the within-pool part of gene diversity, weighted
+   by squared effect (@sec-response). The between-pool part of gene diversity does
+   not enter it, and neither quantity sees linkage disequilibrium. A selected set
+   of hybrids is not that factorial; the result reaches it through the factorial
+   of the next cycle, if the parents of the selected hybrids found the next pools
+   in proportion to their use. Under these conditions a diversity constraint
+   protects genic variance only through its within-pool part. For genic variance
+   to move in proportion to the mean of that part over all markers it is
+   sufficient, though not necessary, that the mean of that part over the trait
+   loci stays in a constant ratio to the marker mean, and that its covariance with
+   squared effect across the trait loci is zero or also in a constant ratio to the
+   marker mean; this condition is not tested (@sec-response-genic). With dominance
+   the result is not established. Restricting rather than
    pricing is not specific to this book: restricted selection indices and
    optimum contribution selection with a bound on a group coancestry both have
    that form (@sec-response), which is a precedent for the constraint, not a
    proof that it is the right one.
 4. So the loss of gene diversity, $\alpha$, is held under a
-   **budget** $\alpha_{\max}$: the loss is the relative shortfall of the selected hybrids' $GD_T = 1 - \theta$, with
-   $\theta$ their group coancestry (@sec-coancestry), below that of a random
+   **budget** $\alpha_{\max}$: the loss is the relative shortfall of the selected hybrids' $GD_T = 1 - \theta_S$, with
+   $\theta_S$ their group coancestry (@sec-coancestry), below that of a random
    selection of the same size (@sec-baseline), not a term traded off inside an objective (@sec-ocs).
    With inbred parents that total is the within-pool term plus the between-pool
    term (@tbl-keystone): the budget does not isolate the within-pool loss of
    item 3, which is why the pools are monitored separately (@sec-stages).
 5. How much diversity there is to spend depends on how the candidates were
-   generated: a panel cannot be selected back up to variation it never sampled
-   (@sec-sizing), and a set of near-copies carries a small fraction of the gene
-   diversity of unrelated lines (@sec-backcross measures that ratio for BC3
-   conversions; it does not run or bound an optimiser). @sec-simulating-crosses and @sec-alphasimr build that panel
+   generated: no selection of lines from a panel restores an allele the panel
+   does not carry (@sec-sizing), and a set of near-copies carries a small fraction of the gene
+   diversity of unrelated lines (@sec-backcross derives that ratio for BC3
+   conversions under independent markers and checks it by simulation; it does not run or bound an optimiser). @sec-simulating-crosses and @sec-alphasimr build that panel
    two different ways, and everything downstream is blind to which --
    @sec-alphasimr from the primitives up, so the generative model is something a
    reader can rebuild rather than accept. Before any of it, the crossing plan decides which
@@ -124,14 +141,20 @@ is a link in it:
    locations each one is seen in (@sec-sparse).
 6. Spending the budget optimally is a combinatorial problem with structure worth
    naming (@sec-combinatorial, @sec-advanced).
-7. The budget is worth paying because of what it leaves for later cycles, which
-   is a claim about trajectories and is checked as one (@sec-cycles, with
-   @sec-programme pointing the same AlphaSimR primitives at an inbred-line
-   programme, where the diversity cost of running faster is measured directly)
+7. The budget is worth paying because of what it leaves for later cycles. That
+   holds only under a recycling rule in which the parents of the selected hybrids
+   found the next pools, the rule of `run_cycles()`; where lines are recycled on
+   testcross merit, no choice among the hybrids founds a later pool and the budget
+   bounds the diversity of the hybrid set alone (@sec-hp-cycle). Under the first
+   rule it is a claim about trajectories and is checked as one (@sec-cycles)
    -- and then
    forecast with Robertson's formula, whose 15-cycle gain agrees with the five-draw
    mean at the tightest budget only, in sample and not along the trajectory
-   (@sec-limits).
+   (@sec-limits). @sec-programme is not a check of it: it points the AlphaSimR
+   primitives of @sec-alphasimr at an inbred-line programme with no hybrids, no
+   $\alpha$ budget and parents recycled on their own phenotype or genomic prediction, and measures
+   there, as a stock, the diversity cost of running faster; its results and those of the hybrid
+   chapters do not transfer to each other (@sec-programme-assumptions).
 
 The parts are ordered so that each is readable after the ones before it:
 

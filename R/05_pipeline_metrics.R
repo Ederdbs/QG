@@ -49,12 +49,18 @@ coancestry_from_mrd <- function(D) 1 - D^2
 #' express both. The decomposition is exact for any partition:
 #' `theta_T = sum_p w_p^2 theta_pp + sum over p != q of w_p w_q theta_pq`.
 #'
-#' Two incompatible `F_ST` definitions are both in common use and can differ by
-#' roughly twofold on identical data. Wright/Nei-style takes between-pool
-#' coancestry as the reference, `(theta_w - theta_B) / (1 - theta_B)`; Nei's
-#' `G_ST` takes the pooled-frequency total, `(theta_w - theta_T) / (1 - theta_T)`.
-#' Because `theta_T > theta_B` whenever the pools differ, `G_ST` is always the
-#' smaller. Both are returned; report which one you used.
+#' Two statistics computed from the same coancestry matrix can both be written
+#' `F_ST` and differ by up to a factor of two (equal pool weights: ratio
+#' `2 - F^btw_ST`, in `[1, 2]`). `Gst_Nei = (theta_w - theta_T) / (1 - theta_T)`
+#' is the book's `F_ST = GD_BS / GD_T` (Nei's `G_ST` with plug-in gene
+#' diversities; Caballero & Toro 2002 give the coancestry form).
+#' `Fst_Wright = (theta_w - theta_B) / (1 - theta_B)` is referenced to the
+#' coancestry between pools (`F^btw_ST`); "Wright" is the code's label, not a
+#' claim that a published value was computed this way. Because
+#' `theta_T > theta_B` whenever the pools differ, `Gst_Nei` is the smaller.
+#' Both are returned; report which one you used. `theta_B` here is the
+#' between-pool coancestry (`theta_AB` in the book, see `tbl-stages-key`), not
+#' the pool-B within coancestry `theta_B` of [theta_pools].
 #'
 #' @param GL `L x m` line genotype matrix coded 0/1.
 #' @param pool Vector of pool labels, one per line.
@@ -151,8 +157,10 @@ pool_complementarity <- function(GL, pool, thr = 0.9) {
 #' Stage 1 monitoring panel
 #'
 #' The numbers to log every cycle and plot as a time series. Within-pool gene
-#' diversity should be defended; `F_ST` should be held inside a band, not
-#' maximised.
+#' diversity should be defended; `F_ST` should not be maximised. The arguments
+#' in the book (chapters on heterosis and on pipeline stages) are one-sided,
+#' against a high value; no lower edge, width or procedure for a band is
+#' established.
 #'
 #' @inheritParams theta_decompose
 #' @param cycle Cycle label, carried through to the output.
@@ -199,11 +207,13 @@ dh_cross_coancestry <- function(fL, i, j, k, l) mean(fL[c(i, j), c(k, l)])
 #' Group coancestry of a planned doubled-haploid pool
 #'
 #' From the crossing plan alone:
-#' `theta_pool = w' fL w + (1 / D) (1 - sum_c (n_c / D) (1 + f_c) / 2)`,
-#' where `w` is the parent-usage weight vector, `n_c` the lines of cross `c`,
-#' `D = sum(n_c)` and `f_c` the coancestry of the two parents of cross `c`
-#' (the mean is weighted by `n_c / D`, equal weights only when `n_c` is constant). The second term is the self-coancestry correction;
-#' dropping it biases `theta` downward by `O(1 / D)`.
+#' `theta_S = w' fL w + (1 / n_DH) (1 - sum_c (n_c / n_DH) (1 + f_c) / 2)`,
+#' where `w` is the parent-usage weight vector (`w_a = k_a / (2 n_DH)`), `n_c`
+#' the lines of cross `c`, `n_DH = sum(n_c)` (`D` in the code) and `f_c` the
+#' coancestry of the two parents of cross `c` (the mean is weighted by
+#' `n_c / n_DH`, equal weights only when `n_c` is constant). The second term is
+#' the self-coancestry correction; dropping it biases `theta` downward by
+#' `O(1 / n_DH)`.
 #'
 #' The consequence is that the diversity of the DH pool is a quadratic form in
 #' parent usage -- the DH lines never need to be genotyped, or even to exist, to
@@ -237,7 +247,8 @@ dh_pool_theta <- function(crosses, n_per, fL, self_term = TRUE) {
 #' Only loci segregating in the cross contribute, each at a quarter of its
 #' squared effect: `sigma^2 = 0.25 sum over k with x_ik != x_jk of beta_k^2`.
 #'
-#' @param i,j Parent line indices.
+#' @param i,j Parent line indices (`a`, `b` of the book's `sigma_DH(a, b)`;
+#'   `i` is not the selection intensity of [usefulness_criterion]).
 #' @param GL Line genotype matrix coded 0/1.
 #' @param beta Marker effects.
 #' @return A scalar variance.
@@ -266,7 +277,8 @@ sigma_dh_crosses <- function(crosses, GL, beta) {
 
 #' Usefulness criterion
 #'
-#' `UC = mu + i h sigma` (Schnell & Utz 1975). This applies at the DH stage,
+#' `UC = mu + i h sigma` (Schnell & Utz 1975, as in Lehermeier et al. 2017;
+#' the book's `UC_ab = mu_ab + i h sigma_DH(a, b)`). This applies at the DH stage,
 #' where the cross is still segregating. It does **not** apply to hybrid mining:
 #' the F1 of two fixed inbreds has zero progeny variance, so the variance term
 #' vanishes and only the mean and inter-hybrid complementarity remain.
@@ -274,7 +286,11 @@ sigma_dh_crosses <- function(crosses, GL, beta) {
 #' @param mu_cross Expected cross mean.
 #' @param sigma_dh Progeny standard deviation, see [sigma_dh_crosses].
 #' @param i Selection intensity, see [sel_intensity].
-#' @param h Square root of heritability on the unit selected.
+#' @param h Accuracy `r` with which the criterion predicts the value of a DH
+#'   line. In Schnell & Utz (1975) and Lehermeier et al. (2017) the factor is
+#'   the square root of the heritability of the unit selected, which equals
+#'   the accuracy only for selection on the phenotypic value of that unit.
+#'   The default `0.6` is an illustrative value, not an estimate.
 #' @return A numeric vector.
 #' @export
 usefulness_criterion <- function(mu_cross, sigma_dh, i = 1.755, h = 0.6) {
@@ -446,12 +462,14 @@ theta_ceiling <- function(fL, n_sel, alpha = 0.005, B = 200, seed = 1) {
 
 #' Hybrid group coancestry from the line-usage vector
 #'
-#' `theta_hyb = (u' fL u) / (2n)^2` with `u` the count of selected hybrids using
-#' each line. The hybrid-by-hybrid matrix is never needed: the cost is `O(L^2)`
+#' `theta_hyb = (k' fL k) / (2n)^2` with `k` (argument `u`) the count of
+#' selected hybrids using each line. The hybrid-by-hybrid matrix is never needed: the cost is `O(L^2)`
 #' in the number of lines, with no hybrid matrix, against `O(n^2)` for the
 #' `n x n` submatrix route. That is an asymptotic statement only: at small `n`
-#' (e.g. `N = 2500`, `n = 50`) the line route measured slower, and it pays off
-#' only for large `n` (see the cost comparison in the book's catalogue chapter).
+#' (e.g. `N = 2500`, `n = 50`) the two routes are not ordered (a few
+#' microseconds of a single cached run against a timer resolving about 1 us),
+#' and the line route is cheaper from `n = 200` (see the cost comparison in the
+#' book's chapter on choosing metrics).
 #'
 #' @param u Integer line-usage count vector, see [line_usage].
 #' @param fL Line coancestry matrix.

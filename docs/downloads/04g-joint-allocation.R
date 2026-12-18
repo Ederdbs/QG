@@ -8,6 +8,7 @@
 #
 # Requirements: R >= 4.1 and the 'hybdiv' package (this repository's root):
 #   install.packages('remotes'); remotes::install_github('Ederdbs/QG')
+# It also calls 'knitr': install.packages(c('knitr'))
 # Run it top to bottom in an empty working directory.
 
 library(hybdiv)

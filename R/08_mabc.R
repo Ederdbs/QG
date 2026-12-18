@@ -37,7 +37,11 @@ maize_targets <- data.frame(
 
 #' Default options for the MABC simulator
 #'
-#' `drag_per_gene` is a ceiling in cM **per gene**, `target_ibd` the recurrent
+#' `drag_per_gene` is a cM budget per gene, applied as a POOLED ceiling:
+#' the criterion is `drag_total <= drag_per_gene * k` on the summed drag of
+#' all `k` targets (see [summarise_reps]), so one gene may exceed
+#' `drag_per_gene` if the others stay below it; it is not a ceiling on each
+#' gene (the two coincide at `k = 1`). `target_ibd` is the recurrent
 #' parent recovery target, and `P_crit` the probability at which a population
 #' size is declared sufficient. `rec_keep` is the truncation fraction used by
 #' the two-stage strategies; it is ignored by `rec_drag`.
@@ -406,8 +410,11 @@ strat_rec_until <- function(strategy, opt)
 #' `rec_bg` is the natural-looking two-stage rule and it is wrong for the stated
 #' objective: stage 2 discards stage 1, so the minimum-drag plant is retained
 #' only by coincidence. Since donor dosage at BC3 is already 6.25% without any
-#' selection, background is not the binding constraint. In the paired re-run
-#' of P(drag <= 30 cM/gene AND IBD >= 0.90) at BC3 (common random numbers,
+#' selection, background is not the binding constraint. `rec_bg` depends on
+#' `rec_keep` (0.25 by default): the smaller the kept fraction, the closer it
+#' runs to `rec_drag`, so the comparison is at that default. In the paired
+#' re-run of P(summed drag <= 30 * k cM AND IBD >= 0.90) at BC3, a POOLED
+#' ceiling over the `k` targets, not a ceiling on each gene (common random numbers,
 #' `book/data/mabc_index_comparison.csv`, written by
 #' `inst/scripts/run_mabc.R --only=index_comparison`), `rec_drag` beats
 #' `rec_bg` at every cell; its cost is 0.26-1.19 points of mean IBD (mean 0.92),
@@ -560,7 +567,9 @@ cp_hi <- function(x, n, conf = 0.95)
 #'
 #' @param A A data.frame of stacked `run_bc_program()$traj`, with a `rep` column.
 #' @param opt Options, see [mabc_opt].
-#' @param k Number of genes, used for the drag ceiling `drag_per_gene * k`.
+#' @param k Number of genes, used for the pooled drag ceiling
+#'   `drag_per_gene * k` on the summed drag (`p_drag`, `p_both`); no per-gene
+#'   maximum is computed.
 #' @return A one-row data.frame.
 #' @export
 summarise_reps <- function(A, opt, k) {

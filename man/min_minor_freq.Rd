@@ -14,7 +14,9 @@ A scalar.
 }
 \description{
 How close the panel came to losing a region entirely. The key metric at small
-`N`, and it saturates earlier than diversity retained.
+`N`. It is a minimum over the genome, so it is the noisiest of the metrics;
+where it levels off in `N` is a property of the grid used, not a fixed size
+(see the population-sizing chapter).
 }
 \seealso{
 Other F2 sizing metrics:

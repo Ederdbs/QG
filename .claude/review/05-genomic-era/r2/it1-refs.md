@@ -1,0 +1,74 @@
+# 05-genomic-era -- reference verification, round 2, iteration 1
+
+Chapter: book/05-genomic-era.qmd (2175 lines now; round-1 line numbers are stale). Bib: book/references.bib.
+Keys cited in the chapter (grep, @sec-/@fig-/@tbl-/@eq- excluded): meuwissen2020 (~33x), falconer1996 (4x), wright1922 (2x), vanraden2008 (2x), caballero2002 (2x), toro2014, comstock1949, holsinger2009, liu2010, nei1973, wood2014 = 11 keys. All 11 resolve in references.bib (check 2 clean). `wright1951` is no longer cited anywhere (see 05-B6).
+Local copies read via pdftotext: reference/papers/ "Management of genetic diversity in the era of genomics.pdf" (Meuwissen 2020) and Analysis_of_genetic_diversity_for_the_management_o.pdf (Caballero & Toro 2002). Crossref re-queried for all 10 DOIs: authors/title/journal/volume/issue/pages/year match the bib in every case; no retraction or correction flag returned.
+No finding of type WRONG. Round-1 B1/B2 (wright1951) and B7 (vanraden2008 nuance) are resolved by chapter edits; B5 (wright1922) is now verified.
+
+## Findings
+
+### 05-B1  05:221-223  wright1922 -- chapter still carries an in-text "UNVERIFIED" tag that can now be removed (status: VERIFIED, FULL TEXT)
+Text: "The inbreeding coefficient F [@wright1922] is, in its classical definition, the correlation between uniting gametes (the standard wording; it was not checked against @wright1922, which this book has not read: UNVERIFIED)."
+- Evidence, FULL TEXT: open scan of Am. Nat. 56(645):330-338 (University of Chicago Press page images, OCR) at https://zenodo.org/record/1431365/files/article.pdf . Page 333: "the coefficient of correlation between uniting egg and sperm is expressed by this same formula, f = 1-2p" (p = proportion of heterozygosis) and "We can thus obtain the coefficient of inbreeding f_b for a given individual B"; page 334: "The formula for the correlation between uniting gametes, which is also the required coefficient of inbreeding, is f_o = ..." . So the attribution is exact.
+- Action: delete the parenthesis ("the standard wording; ... UNVERIFIED") so the printed book does not carry a review marker. Also the first-person "which this book has not read" is no longer true once this is recorded.
+- Bib entry correct (Crossref 10.1086/279872: Wright, Am Nat 56(645):330-338, 1922).
+- Side note (FULL TEXT, Meuwissen 2020 p.12, Discussion): "In the classical work of Wright (1922) two natural measures of inbreeding were introduced ... drift ... and heterozygosity" -- consistent with the chapter's framing.
+
+### 05-B2  05:203, 226, 421, 489  falconer1996 chapter locators -- UNVERIFIED at the sentence level; locators consistent with a 4th-edition table of contents
+Locators used: "Ch. 3-4" (Delta F, N_e), "Ch. 3" (H_t = H_0(1-F_t)), "Ch. 14" (ID = 2F sum d p q), "Ch. 7" (average effect of a gene substitution).
+- No local copy of Falconer & Mackay (1996), no open full text. Looked at: reference/ (absent), PubMed/PMC (not indexed), Pearson product page (partial, numbering shifted: omits one Selection chapter), and a third-party reading notebook stated to follow the 4th edition (https://zjuwhw.github.io/notebook-qg; it counts the Preface as chapter 1, so subtract 1 from its numbers). From that TOC: Ch. 3 = Small populations I (changes of gene frequency under simplified conditions), Ch. 4 = Small populations II (less simplified conditions), Ch. 5 = Small populations III (pedigreed populations and close inbreeding), Ch. 7 = Values and Means, Ch. 14 = Inbreeding and crossbreeding I: changes of mean value (the notebook lists "Inbreeding depression" as the first section of that chapter). These agree with all four locators and with the "ch. 5" used for IBD in 00-hybrid-programme.
+- Not verified: that the text of those chapters states H_t = H_0(1-F), Delta F = 1/2N, the inbreeding-depression formula 2F sum d p q and the substitution effect a + d(q-p) as the chapter writes them (equations/pages not reachable). Evidence level: TOC (third party) only. Please check against the book, or keep as is; the risk is low (standard textbook content).
+- Bib entry (Longman, Harlow, 4th ed., 1996) correct; no DOI expected.
+
+### 05-B3  05:165 (tbl-cap), 119 context  toro2014 -- source not read; the chapter's wording is already honest (status: UNVERIFIED at the primary source, supported at second hand)
+The caption says G_0.5 "is attributed to @toro2014 by @meuwissen2020; the form 4f - 2J ... is this book's algebra ... not checked against @toro2014". That is exactly what the evidence supports.
+- FULL TEXT, Meuwissen 2020 Methods, p.3: "(iv) G0.5, a homozygosity based matrix of relationships, since its elements (i,j) are proportional to the expected homozygosity of progeny of animals i and j (Toro et al., 2014)"; also p.2: "GVR0.5 may be [proportional to homozygosity and molecular coancestry] (Toro et al., 2014)".
+- Toro, Villanueva & Fernandez 2014 itself (Livest. Sci. 166:48-53, doi 10.1016/j.livsci.2014.04.020): metadata correct (Crossref); full text is paywalled (ScienceDirect), not accessed. Only the abstract-level description (review of genomics in conservation; keywords IBD/IBS, molecular coancestry) was seen via web search. NOT VERIFIED beyond that.
+
+### 05-B4  05:663, 1784  "Balding-Nichols" -- MISSING SOURCE (minor)
+"the Balding-Nichols divergence at F_BN" (663) and "the Balding-Nichols parameter F_BN (`fst` of `sim_config`...)" (1784) name a model with no citation in this chapter. The bib already has `balding1995` (Balding & Nichols, Genetica 96(1-2):3-12, 1995, doi 10.1007/BF01441146; DOI present in the bib, not re-resolved by me), and 03-simulating-crosses.qmd:74-78 cites it for the same model. Suggest `[@balding1995]` at first use (line 663). Not a numeric claim; low priority.
+
+### 05-B5  05:42-43, 92-95  comstock1949 -- attribution is hedged; one optional addition (status: metadata VERIFIED, content not read)
+Metadata: Crossref 10.2134/agronj1949.00021962004100080006x = Comstock, Robinson & Harvey, "A breeding procedure designed to make maximum use of both general and specific combining ability", Agron. J. 41(8):360-367, Aug 1949 -- matches the bib. The chapter says it "takes nothing from it beyond its existence and title", so no attribution to check. Full text not reached (paywalled Wiley/ASA); I did not look for it.
+Optional: 05:42 introduces "reciprocal recurrent selection over two heterotic pools" with no citation; the sentence at 92 cites @comstock1949 only as "the tester-based scheme". If the author wants the RRS originator at first use, add it at line 42 (title/paper is the standard RRS reference; content not verified by me).
+
+### 05-B6  bib wright1951  -- UNCITED
+`wright1951` (Wright, "The genetical structure of populations", Ann. Eugen. 15:323-354, 1951) is in references.bib but no longer cited in any book/*.qmd (grep over all chapters returns nothing). Round 1 flagged its use in 05 as unverifiable; the chapter now says "The priority of that form is not claimed here, and no paper of Wright's is cited for it" (05:458-459), which resolves round-1 05-B1. Decide: delete the bib entry, or leave it for a future chapter. (Metadata was fine in round 1: DOI 10.1111/j.1469-1809.1949.tb02451.x resolves to this paper; the 1949 in the DOI is the Wiley issue date; `number = {1}` vs PubMed issue 4 is harmless.)
+
+## Verified (FULL TEXT, Meuwissen 2020, Front. Genet. 11:880, doi 10.3389/fgene.2020.00880; authors Meuwissen, Sonesson, Gebregiwergis, Woolliams -- bib correct)
+Re-checked against the PDF text in this round (round 1 had also read it in full):
+- 05:26-29 IBS vs IBD, equivalence restored under IBD: Conclusion bullet 1 ("Discrepancy between F_drift and F_hom occurs when inbreeding management is based on genomic relationship matrices ... derived using IBS, but not when derived using IBD").
+- 05:208-211 log(1-F_drift) linear, log(1-F_hom) curved for G_ROH: Fig. 4 text, Results.
+- 05:236 "their Eq. 1A ... N_SNP the total number of loci": Eq. (1A) p.4 "where NSNP is the total number of loci". Eqs. 1A/1B match the chapter's era-fhom / era-fdrift.
+- 05:456-457 "similar to the definition of F_ST", text after Eq. 1B citing Holsinger & Weir (2009): p.4 verbatim ("Fdrift is similar to the definition of FST (Holsinger and Weir, 2009), which is here applied to a single population over time instead of a sample of populations").
+- 05:475-477 "approximation to the squared total intensity (i^2) applied to the marker", Liu & Woolliams non-linearity: p.5 verbatim.
+- 05:516 "their Eq. 3": Fhom - Fdrift = 2cov(dp/sqrt(p0(1-p0)); (p0-1/2)/sqrt(p0(1-p0))), labelled (3), p.4; Eq. (2) is the equivalence under E[dp|p0]=0. Match.
+- 05:527-528 divergence persists with random GEBVs, G_VR2(~,M): p.4-5 (hypothesis tested "by combining ... GVR2 with randomly generated EBVs") and Discussion p.12 ("even when there are no QTL ... [GVR2 (~,M); Table 2]").
+- 05:604-609 MAF quote: Conclusion, second bullet, verbatim; "depends on the distribution of (p0 - 1/2)": Discussion p.12. Four panels M, N, Q, D "random samples from the SNPs" of the WGS data: Results, SNPs.
+- 05:685-688, 827-828 G_LA beat A in 65 and G_ROH in 62 of 100 replicates: Genetic Gain section (reading previously confirmed in round 1). 05:682 "only scheme tested ... met both targets": Discussion p.13 and Conclusion.
+- 05:706-710 G_ROH behaves like G_0.5; not guaranteed PSD; substantial diagonal additions made it diagonally dominant and inflated parents: Results p.7-8 ("results based on ROH ... appears more similar to G0.5 (M,M)"; "made the GROH matrix diagonally dominant"; "artificially large due to the additions to the leading diagonal").
+- 05:746-757 Table 2 Panel N rates and gaps, Table 3 gains (7.124, 7.107, 6.680, 7.111, 6.734, 9.099, 7.188, 9.890), SE bounds: match (round 1 read every cell; Table 2 G_VR2 rows and G_0.5 row re-seen: .0103/.0068/.054; .0101/.0068/.05; .0073/.0176/-.17).
+- 05:802-803 "within 2% of the target for both Panels M and N": Results p.9 verbatim. 05:819-820 A exceeded rates "by 40% in both panels": Results text; the chapter's own note that Table 2 gives 40% and 68% is a correct reading of the table values (0.0070 and 0.0084 against 0.005).
+- 05:1816 IBD schemes (A, G_LA, G_ROH) select most parents, VanRaden-type fewest: Results, Number of Parents.
+- 05:1849-1856 alpha = 0.01 added to the diagonal; zero eigenvalue "due to the centring of the genotypes"; G_ROH not guaranteed PSD: Methods p.7, verbatim.
+- 05:2069-2071, 2078-2081, 2085-2087, 2100-2102 quotations (multiple copies of a subset of base generation alleles; what happens in a sample of loci does not necessarily predict...; direct inclusion of the known defects ... more effective; potential covariance ... expected to increase ... pure conservation schemes) are verbatim, Discussion, subsection "Management of Diversity", pp.12-13 (heading name confirmed in the PDF). MHC example: same paragraph. Wood et al. (2014) is cited by Meuwissen for "causative alleles of quantitative traits are quite evenly distributed across the genome"; the chapter's gloss "on human stature" matches the title of the cited paper (Wood 2014, "...adult human height") and is labelled as the chapter's own observation.
+- Tables tbl-era-matrix-signs / tbl-era-side-by-side (G_VR1 = G_VR2 reweighted by 2p0(1-p0); di/dp = [p(1-p)]^-1/2 after Liu & Woolliams; G_0.5 loses genetic variance early; G_i(p) reverses the sign): Results p.8-9 and Discussion p.12, consistent.
+
+## Verified (FULL TEXT, Caballero & Toro 2002, Conserv. Genet. 3(3):289-299, doi 10.1023/A:1019956205473 -- bib correct)
+- 05:262, 1719 GD_T = 1 - f-bar, GD_WI = 1 - s-tilde, GD_BI = s-tilde - f-tilde, GD_BS = f-tilde - f-bar: Eq. (7) p.291 (text: "the partition of the total genetic diversity (heterozygosity), GDT = (1 - f-bar), into ... GDWI = (1 - s~) ... GDBI = (s~ - f~) ... GDBS = (f~ - f-bar)"). F_ST = GD_BS/GD_T: Eq. (6) and Eq. (8). The chapter's f-bar = (theta_A + 2 theta_AB + theta_B)/4 and f-tilde = (theta_A + theta_B)/2 for two equal pools is its own specialisation of Eqs. (5)/(7), stated as such.
+
+## Metadata only or ABSTRACT level
+- nei1973 (PNAS 70(12):3321-3323; PMID 4519626; PMC427228 returned no text): metadata correct. ABSTRACT: "gene diversity (heterozygosity) of a subdivided population can be analyzed into its components ... within and between subpopulations ... Measures of the absolute and relative magnitudes of gene differentiation". Supports "Nei's He" as gene diversity (05:1696), the only place this chapter cites it. The chapter's "Nei G_ST" wording (1772, 1783) cites no source in this chapter; not a numeric claim. Level: ABSTRACT.
+- vanraden2008 (J Dairy Sci 91(11):4414-4423; PMID 18946147): metadata correct. ABSTRACT: "Estimation of genomic inbreeding coefficients required accurate estimates of allele frequencies in the base population". The chapter (05:1859-1864) now cites VanRaden for the form of G only and says the own-frequencies centring is the book's construction and that the abstract speaks of base-population frequencies: faithful (round-1 05-B7 resolved). Level: ABSTRACT.
+- holsinger2009 (Nat Rev Genet 10(9):639-650): metadata correct; round 1 read the full text (PMC4687486): "separate that definition from the several other quantities carrying the same name" is supported. Not re-read this round.
+- liu2010 (Genet Res 92(2):157-166, doi 10.1017/S0016672310000145) and wood2014 (Nat Genet 46(11):1173-1186, doi 10.1038/ng.3097; first author Wood AR): Crossref metadata correct; the chapter cites them only through Meuwissen's own use ("citing"), and says so. Not read.
+
+## Unsupported claims (check 4)
+- Only 05-B4 (Balding-Nichols, `balding1995` already in bib) and the optional 05-B5 above. Illustrations are labelled as such (N_e = 50 -> Delta F = 0.01 is 1/(2 N_e); "six cycles ... Delta F about 1%" and the disease-resistance hitch-hiking example, 05:213, 497-501; the R-gene analogue, 05:2081-2085, "offered as such, nothing in this book measures it"). "North Carolina Design II" (05:895) is used as a standard design name without citation; optional.
+- 05:203 / 213: Delta F = 1/(2 N_e) already carries [@falconer1996, Ch. 3-4].
+
+## Whole-book note (not requested, chapter-mode)
+`wright1951` UNCITED (05-B6). Other keys of this chapter are cited elsewhere or here (toro2014 in 01; wright1922 and comstock1949 in 00 and others; liu2010, wood2014, holsinger2009 only here).
+
+## Counts
+11 keys checked. FULL TEXT: meuwissen2020 (all attributions, quotations, Eqs. 1A/1B/2/3, Tables 2-3), caballero2002 (Eq. 6-8), wright1922 (new, from the open scan). ABSTRACT: nei1973, vanraden2008. Metadata only (Crossref/PubMed): liu2010, wood2014, toro2014, comstock1949, holsinger2009 (full text read in round 1), falconer1996 (third-party TOC only, chapter numbers consistent). UNVERIFIED: falconer1996 sentence content (05-B2), toro2014 primary source (05-B3). WRONG: 0. MISSING SOURCE: 1 minor (05-B4). UNCITED: 1 (wright1951).

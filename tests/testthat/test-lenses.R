@@ -11,10 +11,11 @@ test_that("Eq. 3 holds: the gap between the lenses is entirely the covariance", 
   expect_equal(fm[["cov_diag"]], fm[["F_hom"]] - fm[["F_drift"]], tolerance = 1e-8)
 })
 
-test_that("max-diversity drives F_hom negative while paying the largest drift", {
+test_that("max-diversity lowers F_hom below truncation's while F_drift stays non-negative", {
   # F_drift is never negative; F_hom is allowed to be, and the pure
-  # max-diversity greedy (the G_0.5 scheme) is exactly where it goes negative.
-  # That signature is the whole point of the two-lens argument.
+  # max-diversity greedy (the G_0.5 scheme) is where it goes lowest. Only the
+  # sign and order of F_hom are asserted: no claim about the size of the
+  # drift excess (the chapter measures none for this scheme).
   fm_div <- freq_metrics(sel_greedy(ctx, 40, w = 0), ctx)
   fm_tru <- freq_metrics(sel_truncation(ctx, 40), ctx)
   expect_gte(fm_div[["F_drift"]], 0)

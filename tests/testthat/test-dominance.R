@@ -58,7 +58,7 @@ test_that("2 * GD_WI_hyb == GD_T + GD_BS over the full factorial", {
   expect_equal(2 * gs[["GD_WI_hyb"]], gs[["GD_T"]] + gs[["GD_BS"]], tolerance = 5e-3)
 })
 
-test_that("neutral divergence buys no heterosis: the two terms trade off exactly", {
+test_that("neutral divergence adds no heterosis over the inbred mid-parent", {
   # pA and pB are independent Balding-Nichols draws around the same ancestral
   # p, so E[pA pB] = E[pA] E[pB] = p^2 and the expected F1 heterozygosity is
   # 2 p (1 - p) whatever fst is. The divergence term the pools gain is paid for,
@@ -156,8 +156,8 @@ test_that("GD_T + GD_BS is 1 - theta_AB", {
   expect_equal(gp[["GD_T"]] + gp[["GD_BS"]], 1 - tp[["theta_AB"]], tolerance = 1e-12)
 })
 
-test_that("what buys heterosis is divergence at the dominance loci, not F_ST", {
-  # Same pools, same fst, same multiset of dominance deviations -- only their
+test_that("at fixed pools, expected heterosis depends on where d sits, not on F_ST", {
+  # Same pools, same fst, same multiset of dominance effects -- only their
   # placement across loci changes. F_ST is identical in all three cases.
   cf <- modifyList(cfg, list(fst = 0.25, m = 4000, seed = 3))
   Lf <- simulate_lines(cf)

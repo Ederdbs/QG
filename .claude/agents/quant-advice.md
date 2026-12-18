@@ -9,7 +9,7 @@ description: >
   response to selection. Always returns APPROVED or REJECTED with a justification,
   without proposing a rewrite.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-sonnet-5-5
 effort: high
 ---
 

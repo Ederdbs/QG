@@ -9,7 +9,7 @@ description: >
   R/Quarto example on those topics. Produces text of the highest rigour: every equation
   verified, every assumption declared, every number reproducible from code.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: opus
+model: claude-sonnet-5-5
 effort: high
 ---
 

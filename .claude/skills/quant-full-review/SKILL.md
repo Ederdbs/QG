@@ -73,6 +73,26 @@ the file it must write its report to, and the paths of the reports it must read.
 start cold; pass paths, not pasted reports. Never lower an agent's effort: its definition
 sets `effort: high`, and that is the review standard.
 
+## Round 2 overrides (user decisions, 2026-11-25)
+
+With `round=2` these replace the matching sentences below:
+
+- **No worktree.** Work in the main checkout on branch `review-round2`; the user follows
+  the changes in the editor's source control. "Worktree path" in agent prompts means the
+  repository root.
+- **No commit, push or PR.** Leave every change uncommitted until the user asks. The
+  commit column of `STATUS-r2.md` stays `-`.
+- **Model.** Every agent runs on Sonnet 5.5 (user decision, 2026-11-26): the quant-*
+  definitions set `model: claude-sonnet-5-5`, and every Agent call, including the two
+  external referees and their sub-reviewers, passes `model: "sonnet"`. Effort stays high.
+- **One part per invocation.** Run every chapter of a part of `_quarto.yml`, close the
+  part (`.claude/review/part-<name>-r2.md`), then report and stop.
+- **Panel cards.** The user said to skip the `academic-paper-reviewer` card confirmation
+  for the whole round. Quote that in the panel subagent's prompt; it still records the
+  Coverage section and the cards in `it1-panel.md`.
+- The installed copies of both external skills lack their `shared/`, `scripts/` and
+  `nature-shared/` files: the report states that those checks did not run.
+
 ## Procedure
 
 0. **Setup.** Follow the git workflow in `CLAUDE.md`: a worktree on a branch cut from an

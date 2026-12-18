@@ -29,8 +29,11 @@ a new function with its own sweep.
 \details{
 Returns the two lenses of Meuwissen et al. (2020): `F_hom` sees
 heterozygosity lost, `F_drift` sees allele-frequency change. Constraining
-theta (their `G_0.5` scheme) pins `F_hom` and leaves `F_drift` free -- that is
-the unmonitored bill. `cov_diag` is exactly the gap between them (their
+theta (their `G_0.5` scheme) fixes `mean(p^2 + q^2)` over the managed panel,
+the unweighted expected homozygosity, and with it the unweighted
+`He = 1 - mean(p^2 + q^2)`. It does not fix `F_hom`, which weights each marker
+by `1 / (p0 q0)`, and it leaves `F_drift` free -- that is the unmonitored
+bill. `cov_diag` is exactly the gap between them (their
 Eq. 3). Both are anchored on `ctx$p0`, the frozen candidate-pool
 frequencies; never recompute a base per scenario.
 }

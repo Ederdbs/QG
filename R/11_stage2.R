@@ -145,10 +145,12 @@ stage2_select <- function(X, f, hybrids, n_sel,
                          row.names = NULL, check.names = FALSE)
   names(z_scores)[-1] <- paste0("z_", colnames(z))
 
-  # The two-lens read (Meuwissen et al. 2020): the alpha constraint pins F_hom
-  # and leaves F_drift free. A large gap is the bill you are not being shown.
+  # The two-lens read (Meuwissen et al. 2020): the alpha constraint fixes GD,
+  # the unweighted panel-mean He. It does not fix F_hom (markers weighted by
+  # 1 / (p0 q0)) and leaves F_drift free. A large gap is the bill you are not
+  # being shown.
   num <- function(v, fmt) ifelse(is.na(v), "     NA", sprintf(fmt, v))
-  say("      F_hom is what the constraint pins; F_drift is what it does not:\n")
+  say("      The constraint fixes GD, not F_hom (p0-weighted) or F_drift:\n")
   for (i in seq_len(nrow(met)))
     say(sprintf("      %-16s F_hom %s | F_drift %s | gap %s | GD_BS %s\n",
                 rownames(met)[i],

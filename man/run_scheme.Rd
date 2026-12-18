@@ -21,8 +21,11 @@ run_scheme(scheme, n_F2, map, dist, opt = f2_opt)
 The final population.
 }
 \description{
-Schemes: `"ssd"` (single seed descent, the neutral reference -- no selection,
-no drift beyond the meiotic), `"ssd_attr"` (SSD with per-generation
+Schemes: `"ssd"` (single seed descent, the reference scheme -- no selection
+by the breeder; its loss of diversity is the drift of sampling `N` plants,
+E[D] = 1 - (1 - H)/N without distortion, and it runs with whatever
+distorters `dist` carries, so "reference" does not mean distortion-free),
+`"ssd_attr"` (SSD with per-generation
 attrition), `"bulk"` (natural selection on whole-genome ancestry), and
 `"syn1"` / `"syn2"` (one or two random-intercrossing cycles before selfing).
 }

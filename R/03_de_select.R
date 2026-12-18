@@ -81,10 +81,14 @@ sel_truncation_cap <- function(ctx, n_sel, cap = ceiling(2 * n_sel / ctx$n_lines
 #' comparison at book scale, the default warm start was worth +0.139 index
 #' units over a cold start (a measured location effect, mechanism not
 #' identified); at that budget (NP 120, itermax 250, 30,000 evaluations) the DE
-#' still finished below the best feasible greedy plan. That is a statement about
-#' the budget, not about the DE: at 120,000 evaluations (NP 120, itermax 1000)
-#' it finished above that plan in 10 of 10 seeds, and at the default 600,000 in
-#' 10 of 10.
+#' still finished below the best feasible greedy plan of the 60-value `w` sweep
+#' (1.4226 at the 1% budget, book scale). That is a statement about the budget,
+#' not about the DE: against that same 60-value plan the DE finished above it
+#' in 10 of 10 seeds at 120,000 evaluations (NP 120, itermax 1000) and at the
+#' default 600,000. The statement is scoped to the 60-value sweep: the best
+#' feasible greedy plan is 1.4814 with 500 values and 1.5177 with 5,000 values,
+#' and at 600,000 evaluations the DE mean matches the 500-value plan (5 of 10
+#' seeds above) and stays below the 5,000-value plan (see [sel_de]).
 #'
 #' @inheritParams sel_random
 #' @param w Weight on the index relative to coancestry.
@@ -227,12 +231,17 @@ make_fitness <- function(ctx, n_sel, alpha_max, gd_ref, penalty = 1000,
 #' historical figure: no run of it is recorded in this repository and it is not
 #' reproduced here. What the book measured instead (book scale, 20 seeds, about
 #' 30,000 evaluations): the default warm start finished +0.139 index units above
-#' a cold start, and below the best feasible greedy plan. The second half
-#' reverses with the budget: at the 1% budget, 10 seeds, the mean index was
-#' 1.334 at 30,000 evaluations (NP 120, itermax 250; 0 of 10 above the best
-#' feasible fine-grid greedy, 1.4226), 1.438 at 120,000 (NP 120, itermax 1000;
-#' 10 of 10 above) and 1.481 at the default 600,000 (NP 300, itermax 2000;
-#' 10 of 10 above). The cold-versus-warm effect was measured at 30,000
+#' a cold start, and below the best feasible greedy plan of a 60-value sweep.
+#' The second half reverses with the budget, and the comparator depends on the
+#' number of `w` values swept: at the 1% budget, book scale, 10 seeds, the mean
+#' index was 1.334 at 30,000 evaluations (NP 120, itermax 250; 0 of 10 above the
+#' best feasible plan of the 60-value fine-grid greedy sweep, 1.4226), 1.438 at
+#' 120,000 (NP 120, itermax 1000; 10 of 10 above the 60-value plan) and 1.481 at
+#' the default 600,000 (NP 300, itermax 2000; 10 of 10 above the 60-value plan).
+#' Against denser greedy sweeps over the same range the best feasible plan is
+#' 1.4814 with 500 values (the DE mean at 600,000 is within 0.0001 of it; 5 of
+#' 10 seeds above) and 1.5177 with 5,000 values (above every DE mean listed
+#' here). The DE passes only the 60-value plan. The cold-versus-warm effect was measured at 30,000
 #' evaluations only.
 #'
 #' The default seed grid is hard-coded (`w` = 0, 0.25, 0.5, 1, 2, 4, 8, 16),
@@ -258,8 +267,11 @@ sel_de <- function(ctx, n_sel, alpha_max, gd_ref, NP = 300, itermax = 2000,
   fit <- make_fitness(ctx, n_sel, alpha_max, gd_ref, max_use = max_use)
   # Warm start with heuristic solutions: the DE starts from something already
   # feasible. Without this it finishes below a plain greedy at small budgets
-  # (about 30,000 evaluations; it passes the best greedy plan by 120,000, see
-  # the sel_de roxygen), so NULL means "build the sweep", never "start cold".
+  # (about 30,000 evaluations), so NULL means "build the sweep", never "start
+  # cold". Against a 60-value omega sweep the DE passes the best feasible greedy
+  # plan by 120,000 evaluations, but that is a property of the comparator: a
+  # 500-value sweep equals the DE at 600,000 (1.4814) and a 5000-value sweep
+  # exceeds it (1.5177), 1% budget, book scale. See the sel_de roxygen.
   if (is.null(seeds))
     seeds <- lapply(c(0, 0.25, 0.5, 1, 2, 4, 8, 16), function(w)
       sel_greedy(ctx, n_sel, w = w, max_use = max_use))

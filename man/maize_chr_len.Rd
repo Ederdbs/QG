@@ -2,7 +2,7 @@
 % Please edit documentation in R/06_f2size.R
 \name{maize_chr_len}
 \alias{maize_chr_len}
-\title{Composite maize map: chromosome lengths in cM}
+\title{Maize-like map: chromosome lengths in cM}
 \format{
 A numeric vector of 10 chromosome lengths in cM.
 }
@@ -10,8 +10,10 @@ A numeric vector of 10 chromosome lengths in cM.
 maize_chr_len
 }
 \description{
-Approximate lengths from a classical composite maize map, about 1670 cM in
-total. Do **not** substitute IBM-type lengths (from intermated RILs): those
-are expanded by intermating (close to four-fold in Lee et al. 2002) and will
-make every sizing answer wrong.
+Ten round chromosome lengths, 1670 cM in total, of the order of a maize
+linkage map of non-intermated populations. They are model inputs: no
+published map is named or reproduced. Do **not** substitute IBM-type lengths
+(from intermated RILs): intermating expands the map (Lee et al. 2002; the
+factor depends on the baseline) and would overstate the recombination that
+the sized population undergoes.
 }

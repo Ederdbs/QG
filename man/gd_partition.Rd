@@ -24,9 +24,10 @@ The partition of Caballero & Toro (2002):
 }
 \details{
 Subpopulations are the two heterotic pools, weighted by the line usage the
-selection induces. `GD_BS` is the between-pool divergence -- the heterosis
-engine, the one component that must be *preserved* rather than minimised.
-With inbred parent lines `GD_WI` is 0 by construction (all diversity is
+selection induces. `GD_BS` is the between-pool divergence. It is monitored,
+not minimised and not a target: with flat dominance it is the divergence
+term of expected heterosis, and under neutral divergence a gain in `GD_BS`
+is paid for out of `GD_T` (see the heterosis chapter of the book). With inbred parent lines `GD_WI` is 0 by construction (all diversity is
 `BI + BS`); the hybrid-level `GD_WI_hyb` is the component that carries signal
 and it needs no `fL`, so it is always returned.
 }

@@ -15,7 +15,8 @@ cross_indices(pop, mo, fa, map, dist, max_try = 60)
 
 \item{dist}{Distortion specification from [make_distortion].}
 
-\item{max_try}{Rejection attempts before accepting without zygotic selection.}
+\item{max_try}{Rejection attempts before accepting without zygotic selection
+(the same unmeasured fallback as in [meiosis_sel]).}
 }
 \value{
 A new population.

@@ -73,7 +73,7 @@ book_fig  <- function(...) .book_get('figs', ...)
 #' cycle, names the four stages that @sec-stages measures, and marks where in
 #' that cycle diversity can be lost. Its second half gives the population genetics the
 #' later chapters assume: allele frequency, Hardy-Weinberg proportions, gene
-#' diversity, identity by descent and by state, coancestry, the inbreeding
+#' diversity, identity by descent and in state, coancestry, the inbreeding
 #' coefficient and its namesakes, drift and effective size. Each is defined here,
 #' with the identity that later chapters lean on checked numerically. Derivations
 #' stay in the chapters that use them; this one points to them.
@@ -89,10 +89,12 @@ book_fig  <- function(...) .book_get('figs', ...)
 #' - germplasm recycled only within its own pool, only information crossing the
 #'   pool boundary (A3);
 #' - cycles discrete, with constant pool sizes and no overlap of generations (A4);
-#' - markers neutral and biallelic, coded $0/0.5/1$ as the within-individual
-#'   frequency $x_{ik}$ of the reference allele, as in @eq-x-freq, and in linkage
-#'   equilibrium within pool because `simulate_lines()` draws each locus
-#'   independently (A5);
+#' - markers biallelic, coded $0/0.5/1$ as the within-individual
+#'   frequency $x_{ik}$ of the reference allele, as in @eq-x-freq; whether they are
+#'   neutral depends on the simulator and on what selects on them,
+#'   and they are in linkage equilibrium within pool in the founding draw, because
+#'   `simulate_lines()` draws each locus independently, not after lines recycled
+#'   under A3 come to share ancestors (A5);
 #' - the frequency base frozen at the founding cycle (A6);
 #' - no dominance in any diversity metric (A7);
 #' - the teaching scale of `_common.R` (A8).
@@ -132,24 +134,35 @@ c(lines_A = sum(pool == "A"), lines_B = sum(pool == "B"),
 #' one pool with a line of the other. Lines are not crossed within a pool to make a
 #' product; within a pool they are crossed only to make new lines. The pools are
 #' kept apart because the value of an A $\times$ B single cross depends on the
-#' complementarity of the two parents. Allele-frequency divergence between the
-#' pools adds to that value only where it falls on loci with dominance: under
-#' neutral divergence expected heterosis does not move (@sec-heterosis). How lines come to be
+#' complementarity of the two parents. In the model of this book -- additive and
+#' dominance effects within each locus, no epistasis between loci
+#' (@eq-het-genotypic-value) -- allele-frequency divergence between the pools can
+#' raise the expected **heterosis** (the value of the F1 minus the mean of its two
+#' parents, @eq-het-value) only through loci with dominance. Under neutral
+#' divergence it does not raise it in expectation: what the between-pool term gains,
+#' the term shared by the pools loses (@sec-heterosis). Whether a given divergence
+#' buys heterosis depends on how it is aligned with the dominance effects
+#' (@sec-heterosis-alignment). How lines come to be
 #' assigned to a pool is itself an unsettled empirical question
 #' (@sec-plant-literature); this book takes the assignment as given.
 #' 
 #' **Inbred parent lines.** The parents are homozygous lines. Selfing from a
-#' non-inbred plant ($F^{(0)} = 0$) raises the inbreeding coefficient after $t$
+#' non-inbred plant ($F^{(0)} = 0$) raises the inbreeding coefficient (defined in
+#' @sec-hp-inbreeding) after $t$
 #' generations of selfing as $1 - F^{(t)} = (1/2)^t$, because each generation of
 #' selfing halves the probability that the two alleles at a locus are not identical
-#' by descent [@falconer1996, ch. 5]; after six generations
+#' by descent (@sec-hp-ibd) [@falconer1996, ch. 5]; after six generations
 #' $F^{(6)} = `r fmt(1 - 0.5^6, 4)`$. The superscript counts generations of the
 #' mating system under discussion, here selfings, not filial generations: the filial
 #' generation F$_{t+1}$ has inbreeding coefficient
 #' $F^{(t)}$. A doubled haploid reaches $F = 1$ in one step: it
-#' is a single gamete with its chromosome set doubled. Either route delivers a line
-#' with no heterozygous locus, and that fact carries much of the algebra of the
-#' book.
+#' is a single gamete with its chromosome set doubled, so it has no heterozygous
+#' locus. Selfing reaches $F = 1$ only in the limit: a line taken through six
+#' selfings from a plant heterozygous at 100 unlinked loci has probability
+#' $(1 - (1/2)^6)^{100} = `r fmt((1 - 0.5^6)^100, 3)`$ of carrying no heterozygous
+#' locus. A2 idealises both routes as delivering lines with no heterozygous locus,
+#' and that idealisation carries much of the algebra of the book ($GD_{WI} = 0$ and
+#' $F_{(ab)} = f^L_{ab}$, @sec-hp-popgen); for selfed lines it holds only approximately.
 #' 
 #' **The product: the F1 single cross.** Because both parents are homozygous, the
 #' genotype of the F1 between lines $a$ and $b$ is determined without sampling: at
@@ -165,8 +178,7 @@ c(lines_A = sum(pool == "A"), lines_B = sum(pool == "B"),
 #' candidates of both pools (@sec-mating-sparse). The cross means are read through
 #' the partition into general and specific combining ability defined by
 #' @sprague1942, written as a linear model for a factorial between two sets of
-#' lines (the North Carolina Design II, attributed to @comstock1948 -- an attribution not verified for this book; the notation $g$, $s$ is
-#' that of @griffing1956),
+#' lines (the North Carolina Design II[^hp-design2]),
 #' 
 #' $$
 #' \bar y_{ij} = \mu + g^A_i + g^B_j + s_{ij} + \bar e_{ij},
@@ -180,19 +192,39 @@ c(lines_A = sum(pool == "A"), lines_B = sum(pool == "B"),
 #' @eq-hp-gca-sca is the model of @sec-mating-estimation, where its estimation is
 #' treated.
 #' 
+#' [^hp-design2]: The design is attributed here to @comstock1948, and the
+#'     notation $g$, $s$ to @griffing1956; neither paper was read for this book, so
+#'     both attributions are unverified and nothing else is taken from them.
+#' 
 #' Both effects are defined **relative to a reference set of crosses**, and so
-#' against a tester pool. @sec-mating-estimation writes the GCA of a pool-A line as
-#' $\sum_k [a_k + d_k(1 - 2p_{Bk})]\,\delta u_{ik}$, and @sec-heterosis-gca-sca
-#' derives its dominance part $\sum_k d_k(1 - 2p_{Bk})\,\delta u_{ik}$: an average effect of
-#' substitution evaluated at **pool B's** frequencies $p_{Bk}$, with $a_k$ and $d_k$
-#' the additive effect and the dominance effect at locus $k$ and
-#' $\delta u_{ik}$ line $i$'s centred 0/1 genotype. Without dominance
-#' ($d_k \equiv 0$) the GCA of a line is the same against every tester set; with
-#' dominance it moves with the testers' frequencies. The chunk takes the
+#' against a set of testers from the opposite pool. Every combining-ability
+#' statement of this chapter rests on the genetic model of @eq-het-genotypic-value:
+#' additive and dominance effects within each locus, no epistasis between loci. The
+#' F1 of pool-A line $i$ and pool-B line $j$, with 0/1 genotypes $u_{ik}$ and
+#' $v_{jk}$ at locus $k$, has genotypic value
+#' $\sum_k [a_k(u_{ik} + v_{jk} - 1) + d_k(u_{ik} + v_{jk} - 2u_{ik}v_{jk})]$: on a
+#' scale with its origin at the midpoint of the two homozygotes, these are worth
+#' $\pm a_k$ (the additive effect) and the heterozygote $d_k$ (the dominance
+#' effect). In a complete factorial of a set of pool-A lines against a set of
+#' pool-B testers, @sec-mating-estimation writes the GCA of line $i$ as
+#' $\sum_k [a_k + d_k(1 - 2\bar v_k)]\,\delta u_{ik}$ (@eq-mating-gca), with
+#' $\delta u_{ik} = u_{ik} - \bar u_k$, $\bar u_k$ the mean of $u_{ik}$ over the
+#' pool-A lines of the factorial, and $\bar v_k$ the frequency of the reference
+#' allele among the **testers** -- the pool-B lines in the factorial, not pool B as
+#' a population. @sec-heterosis-gca-sca derives the dominance part
+#' $\sum_k d_k(1 - 2\bar v_k)\,\delta u_{ik}$, an average effect of substitution
+#' evaluated at the testers' frequencies, for testers that are all the lines of
+#' pool B, where $\bar v_k$ is the $p_{Bk}$ of @sec-hp-popgen. Under this model,
+#' without dominance ($d_k \equiv 0$) the GCA of a line is the same against every
+#' tester set; with dominance it moves with the $\bar v_k$. The first statement
+#' needs the absence of epistasis: a term $\zeta\,u_{ik}v_{jl}$ coupling loci $k \neq l$
+#' has row effect $\zeta\,\delta u_{ik}\,\bar v_l$, which depends on the testers even
+#' with every $d_k = 0$. The chunk takes the
 #' dominance part alone, on the book data with every marker treated as a dominance
 #' locus and a gamma-distributed $d_k$ (the draw @sec-heterosis uses; an
 #' illustrative assumption, not an estimate), and computes the GCA of the same
-#' `r sum(pool == "A")` pool-A lines against two disjoint halves of pool B.
+#' `r sum(pool == "A")` pool-A lines against two disjoint halves of pool B, each
+#' half with its own $\bar v_k$.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: hp-gca-tester
@@ -205,8 +237,9 @@ g2 <- heterosis_gca_sca(U, V[!half, , drop = FALSE], d)[["gca_A"]]
 # GCA is the row effect of the complete factorial against those testers
 V1 <- V[half, , drop = FALSE]
 H1 <- outer(drop(U %*% d), drop(V1 %*% d), "+") - 2 * U %*% (d * t(V1))
-gca_err <- max(abs(g1 - (rowMeans(H1) - mean(H1))))
-stopifnot(gca_err < 1e-10)
+row_eff <- rowMeans(H1) - mean(H1)
+gca_err <- max(abs(g1 - row_eff))                # printed; the check is relative
+stopifnot(isTRUE(all.equal(g1, row_eff, tolerance = tol_id)))
 gca_cor  <- cor(g1, g2)
 top5_shr <- length(intersect(order(-g1)[seq_len(5)], order(-g2)[seq_len(5)]))
 # verification echo: the text reports these values; not a results table
@@ -220,17 +253,33 @@ c(correlation = gca_cor, top5_shared = top5_shr)
 #' `r top5_shr` of the five best lines are the same. Interpretation. Under
 #' dominance, the same line, with the same genotype, has a different general
 #' combining ability against a different tester set: GCA is then a property of a
-#' line against a tester pool, not of the line alone; with $d_k \equiv 0$ it would
-#' not depend on the testers. The size of the disagreement here belongs to the
+#' line against a tester pool, not of the line alone; with $d_k \equiv 0$, and no
+#' epistasis, it would not depend on the testers. The size of the disagreement here belongs to the
 #' dominance part alone ($a_k \equiv 0$), one dominance draw, one seed and testers
 #' of `r sum(half)` and `r sum(!half)` lines, and is not a general estimate. The additive part
-#' $\sum_k a_k\,\delta u_{ik}$ is the same against both halves. With additive
+#' $g^{\text{add}}_i = \sum_k a_k\,\delta u_{ik}$ is the same against both halves. With additive
 #' effects independent of the dominance effects, and the two dominance parts of
 #' similar variance (s.d. `r sprintf("%.2f", sd(g1))` and
 #' `r sprintf("%.2f", sd(g2))` here), it tends over draws of the $a_k$ to raise the
-#' correlation. On a single draw it can lower it, because on `r nrow(U)` lines the
-#' realised additive part is not orthogonal to the difference between the two
-#' dominance parts, so the correlation shown is not a lower bound for the case with
+#' correlation. On a single draw it can lower it. Write $g^{(1)}_i$, $g^{(2)}_i$ for
+#' the dominance parts against the two halves and take every variance and covariance
+#' over the `r nrow(U)` lines, with $\sigma^2_r = \mathrm{var}\,g^{(r)}$,
+#' $\sigma_{12} = \mathrm{cov}(g^{(1)}, g^{(2)})$ and
+#' $C_\pm = \mathrm{cov}(g^{\text{add}}, g^{(1)} \pm g^{(2)})$. Then
+#' 
+#' $$
+#' \mathrm{cor}\big(g^{\text{add}} + g^{(1)}, g^{\text{add}} + g^{(2)}\big) \;=\;
+#' \frac{\sigma_{12} + \mathrm{var}\,g^{\text{add}} + C_+}
+#'      {\sqrt{(\sigma^2_1 + \mathrm{var}\,g^{\text{add}} + C_+ + C_-)\,
+#'             (\sigma^2_2 + \mathrm{var}\,g^{\text{add}} + C_+ - C_-)}} .
+#' $$
+#' 
+#' With $\sigma_1 = \sigma_2$, a non-zero $C_-$ shrinks the denominator and
+#' raises the correlation; with $C_- = 0$ the correlation falls below
+#' $\mathrm{cor}(g^{(1)}, g^{(2)})$ exactly when $\mathrm{var}\,g^{\text{add}} + C_+ < 0$,
+#' that is, when the realised additive part covaries negatively enough with the sum
+#' of the two dominance parts. Nothing makes $C_+$ non-negative on a finite set
+#' of lines, so the correlation shown is not a lower bound for the case with
 #' additive effects.
 #' 
 #' **The four stages.** @sec-stages divides a cycle of the programme into four
@@ -240,14 +289,14 @@ c(correlation = gca_cor, top5_shared = top5_shr)
 #' (@sec-simulating-crosses), which are steps of the data flow, nor the trial stages
 #' of @sec-sparse, which are steps of field testing.
 #' 
-#' | Stage | What is selected | Where the book treats it |
+#' | Stage | Activity | Where the book treats it |
 #' |:--|:---------|:------------|
 #' | **S1** | conserving the heterotic groups (pool level) | @sec-subdivided, @sec-stages |
-#' | **S2** | choosing parents and crosses for DH induction | @sec-stages |
+#' | **S2** | choosing parents and crosses for DH induction | @sec-sizing, @sec-mating, @sec-stages |
 #' | **S3** | selecting lines per se | @sec-stages |
-#' | **S4** | hybrid mining | @sec-collapse, @sec-ocs, @sec-combinatorial, @sec-advanced, @sec-genomic-prediction |
+#' | **S4** | hybrid mining: selecting single crosses | @sec-collapse, @sec-ocs, @sec-combinatorial, @sec-advanced, @sec-genomic-prediction |
 #' 
-#' : The four stages of a cycle of a hybrid programme, what is selected at each, and the chapters of this book that treat it. {#tbl-hp-stages}
+#' : The four stages of a cycle of a hybrid programme, the activity at each, and the chapters of this book that treat it. {#tbl-hp-stages}
 #' 
 #' The selection problem stated in the preface -- choose $n_{sel}$ of $N$ candidate
 #' hybrids under a diversity budget $\alpha_{\max}$ -- is S4. Testing in cross
@@ -271,22 +320,32 @@ c(correlation = gca_cor, top5_shared = top5_shr)
 #' On inbred lines this is the scheme @kadoumi2025 describe as tester-based, or
 #' modified, reciprocal recurrent selection: each group of inbreds is the source
 #' material for selection within it and provides testers for hybrid selection in
-#' the other. They trace it to @hull1945 and cite @comstock1949 for the scheme
-#' (that paper is cited here for its title and existence only; what it states
-#' was not checked for this book).
+#' the other. They trace it to @hull1945 and cite @comstock1949, with three later
+#' papers, for its outcome: a distinct heterotic structure and increased
+#' differentiation between the groups.[^hp-comstock1949]
 #' 
-#' @fig-hp-cycle draws one cycle. In the book's model of the step from S4 to the
-#' next cycle, the parents of the selected hybrids found the next pools, each in
-#' proportion to its use, so the choice made at S4 under $\alpha_{\max}$ acts on
-#' within-pool diversity in the next cycle. `run_cycles()` in @sec-cycles implements
-#' that loop in reduced form: recycling is driven by line usage in the selected
-#' hybrids (`line_weights()`, `next_pool()`), but there are no trials and no S3, and
-#' the index is known without error (its assumptions C7 and C8).
+#' [^hp-comstock1949]: @comstock1949 is cited here for its title and existence
+#'     only; what it states was not checked for this book.
+#' 
+#' @fig-hp-cycle draws one cycle under one recycling rule, and the link from S4 to
+#' the next cycle depends on that rule: the parents of the selected hybrids found
+#' the next pools, each in proportion to its use in them. Under that rule the choice
+#' made at S4 under $\alpha_{\max}$ acts on within-pool diversity in the next cycle.
+#' It is the rule of `run_cycles()` in @sec-cycles, which implements the loop in
+#' reduced form: recycling is driven by line usage in the selected hybrids
+#' (`line_weights()`, `next_pool()`), but there are no trials and no S3, and the
+#' index is known without error (its assumptions C7 and C8). It is not the only
+#' rule. The recycling this section describes, on lines that prove themselves in cross, and
+#' the tester-based scheme recycle on testcross merit, and so does the AlphaSimR
+#' loop of @sec-alphasimr, which recombines the lines with the best mean testcross
+#' phenotype and forms the commercial hybrids only from the last cycle's elites.
+#' Under such a rule no S4 choice founds a later pool, and the budget
+#' $\alpha_{\max}$ at S4 bounds the diversity of the hybrid set alone.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: fig-hp-cycle
-#| fig-cap: "One cycle of a two-pool hybrid programme. Blue: pool A; amber: pool B; grey: the stages that act on A $\\times$ B crosses. S1--S4 are the stages of @sec-stages. Solid arrows carry lines forward within a cycle; dashed arrows leave S4 and return the parent lines of the selected hybrids to their own pool for the next cycle, so only selection information crosses the pool boundary. Red triangles mark the steps that sample or select, at which diversity can be lost: within a pool at S2, S3 and recycling; at S4 in the selected hybrid set and, through line usage, in the next cycle's pools. A schematic, not a simulation output."
-#| fig-alt: "Flow diagram. Pool A and pool B each pass from inbred lines (S1) through within-pool crosses and DH derivation (S2) and per-se line selection (S3) into a shared box of A x B crosses in trials, then to hybrid mining (S4), which outputs the commercial F1. Dashed arrows from the hybrid-mining box return to each pool separately. Red triangles sit above S2, S3, S4 and the two recycling arrows."
+#| fig-cap: "One cycle of a two-pool hybrid programme, under the recycling rule of `run_cycles()` (@sec-cycles), in which the parents of the selected hybrids found the next pools. Blue: pool A; amber: pool B; grey: the two steps that act on A $\\times$ B crosses, testing in cross (not one of the four stages) and S4. S1--S4 are the stages of @sec-stages. Solid arrows carry lines forward within a cycle; dashed arrows leave S4 and return the parent lines of the selected hybrids to their own pool for the next cycle, so only selection information crosses the pool boundary. Red triangles mark the steps that sample or select, at which diversity can be lost: within a pool at S2, S3 and recycling; at S4 in the selected hybrid set and, through line usage, in the next cycle's pools. A schematic, not a simulation output."
+#| fig-alt: "Flow diagram. Pool A and pool B each pass from inbred lines (S1) through within-pool crosses and DH derivation (S2) and per-se line selection (S3) into a shared box of A x B crosses in trials, then to hybrid mining (S4), which outputs the commercial F1. Dashed arrows from the hybrid-mining box return to each pool separately. Red triangles mark S2, S3, S4 and the two recycling paths; S1 and the trial box carry none."
 #| fig-width: 6.5
 #| fig-height: 4.4
 op <- par(mar = c(0, 0, 0, 0)); plot.new(); plot.window(c(0, 100), c(0, 64))
@@ -325,7 +384,7 @@ text(41, 62.6, "recycle selected A lines within pool A (next cycle)", cex = 0.58
      col = book_pal[["A"]])
 text(41, 1.2, "recycle selected B lines within pool B (next cycle)", cex = 0.58,
      col = book_pal[["B"]])
-loss(13, 58.5); loss(13, 5.5)
+loss(80, 61); loss(80, 3)
 par(op)
 
 #' 
@@ -342,9 +401,10 @@ par(op)
 #' coancestry between distinct members, so its expected gene diversity
 #' $GD_S = 1 - \theta_S$ (@eq-hp-gd) is lower by the same amount (@sec-baseline). A
 #' subset *selected* on some criterion carries no such guarantee, and one selected
-#' for diversity can exceed the candidate set. The chunk measures both on the
-#' book's hybrids, with the diversity-only greedy `sel_greedy(w = 0)` as the
-#' selected subset.
+#' for diversity can exceed the candidate set. @tbl-catalogue-bias checks the
+#' formula by Monte Carlo; the chunk draws random subsets only as the reference
+#' against which a selected subset is read, here the diversity-only greedy
+#' `sel_greedy(w = 0)`, on the book's hybrids.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: hp-subset-gd
@@ -385,34 +445,53 @@ fmt(sub_gd, 4)
 #' numbers belong to one pair of pools, one subset size and one seed.
 #' 
 #' At S2 a few crosses are chosen among
-#' all within-pool pairs and each DH line is one gamete of its cross; at S3 and S4
-#' lines and hybrids are truncated on merit; at recycling the next cycle is founded
-#' by the few lines that won in cross. In the end-to-end simulation of
-#' @sec-stages, whose ledger covers S2, S3 and S4 and not recycling, where the
-#' largest share of the loss falls depends on how the crosses are chosen at S2:
-#' under cross selection on the usefulness criterion alone it falls at S2, and with a
-#' diversity term added the three stages carry similar shares. That result is the
-#' simulation's, at its scale, read from a cached table, and is reported there with
-#' its conditions.
+#' all within-pool pairs and each DH line is one gamete of its cross; at S3 lines
+#' are selected on what they show per se; at S4 hybrids are selected on predicted
+#' merit, with or without the budget $\alpha_{\max}$; at recycling the next cycle is
+#' founded by the few lines that won in cross. @sec-stages re-analyses the loss
+#' ledger of an external simulation study, cached in the repository; the code that
+#' produced it is not in the repository, so its numbers cannot be regenerated here.
+#' The ledger covers S2, S3 and S4, not recycling, and measures each stage's
+#' proportional loss against that stage's own same-size baseline, so the stage
+#' losses are not parts of one end-to-end loss and their shares are shares of a sum
+#' of re-based losses that do not add (@sec-stages-ledger). In that ledger, which
+#' stage carries the largest share depends on how the crosses are chosen at S2:
+#' under cross selection on the usefulness criterion alone it is S2, and with a
+#' diversity term added the three stages carry similar shares.
 #' 
-#' Between the pools the movement under drift is the opposite. Under drift alone in
+#' Between the pools the movement under drift (@sec-hp-drift) is the opposite. Under drift alone in
 #' two closed pools of equal weight, between-pool coancestry is unchanged in
 #' expectation while within-pool coancestry rises, so between-pool divergence rises
 #' while within-pool diversity falls (@sec-subdivided). That argument does not cover
 #' selection, and this chapter gives none for a selection target common to both
 #' pools, which is what `run_cycles()` applies. There the rise in divergence is a
-#' simulation result: the between-pool term of gene diversity ($GD_{BS}$, defined
-#' in @sec-hp-popgen) rises in every run of @sec-cycles, with drift and selection
+#' simulation result: the between-pool term of the gene diversity of the selected
+#' hybrids, taken over their parent lines weighted by use ($GD_{BS}$, defined in
+#' @sec-hp-popgen), is higher at the last cycle than at cycle 0 in every run of
+#' @sec-cycles, though not in every cycle of every run, with drift and selection
 #' acting together, so neither is isolated.
 #' 
 #' Genotyped germplasm gives a less simple picture. Over forty years of a private
-#' European dent maize programme, @kadoumi2025 report $F_{ST}$ between Stiff Stalk
-#' (SS) and Non-Stiff Stalk (NSS) lines rising from 0.178 to 0.223, while the mean
-#' between-group Hamming distance fell slightly, from 0.430 to 0.420 ($-2.33$%).
+#' European dent maize programme, @kadoumi2025 report the Weir and Cockerham
+#' fixation index between Stiff Stalk (SS) and Non-Stiff Stalk (NSS) lines, as
+#' computed by PLINK, rising from 0.178 to 0.223. That estimator is not the
+#' $F_{ST} = GD_{BS}/GD_T$ of @sec-hp-inbreeding, and its values are not read on that
+#' scale. Over the same period the mean
+#' between-group Hamming distance fell slightly, from 0.430 to 0.420 ($-2.33$ %).
 #' Between inbred parents that distance is the heterozygosity of their hybrid on the
 #' markers used, the $H_o$ of @sec-hp-popgen, so the quantity nearest the product
-#' did not rise with $F_{ST}$. The within-group decline is concentrated in NSS
-#' ($H_e$ from 0.371 to 0.279, with SS stable). The authors attribute the main
+#' did not rise with the fixation index. The within-group decline is concentrated in NSS
+#' (expected heterozygosity $H_e$, @sec-hp-popgen, from 0.371 to 0.279). SS $H_e$
+#' was 0.278 in the earliest era and 0.281 in the latest, and between 0.272 and 0.290
+#' over the five eras, although the share of SS markers with minor allele frequency
+#' below 0.05 reached 22.3 % of markers in the latest era. The authors give that rise
+#' as "20.76 %" without saying whether it is relative (a start near 18.5 %) or in
+#' percentage points (a start near 1.5 %). These start values
+#' are those of the earliest era, and before the genomic-selection era the
+#' genotyped lines are only the inbreds that still contributed to the modern
+#' programme: a survivor sample, whose diversity the authors say may differ
+#' substantially from that of the germplasm of those eras, by an amount and in a
+#' direction they call uncertain. The authors attribute the main
 #' germplasm-wide loss to the merging and homogenisation of the Iodent and Lancaster
 #' groups into NSS, so NSS was not a closed pool over that period, and say they can
 #' only speculate that selection caused the rise in divergence. @vanheerwaarden2012
@@ -420,8 +499,7 @@ fmt(sub_gd, 4)
 #' American maize lines, and attribute little of the genome-wide pattern to
 #' selection. Neither study establishes drift in closed pools, alone or with
 #' selection, as the cause of the divergence it reports. @sec-plant-literature
-#' reads @kadoumi2025 within its corpus, which begins in 2017 and so excludes
-#' @vanheerwaarden2012. A single pool-wide statistic sees the sum of the within-pool
+#' reads @kadoumi2025 among the plant literature. A single pool-wide statistic sees the sum of the within-pool
 #' and between-pool terms, which is why the book partitions it.
 #' 
 #' ## The population genetics the book assumes {#sec-hp-popgen}
@@ -429,8 +507,9 @@ fmt(sub_gd, 4)
 #' Shared symbols follow @sec-notation; those local to this chapter are defined
 #' where they appear. $p_k$ is the frequency of the reference allele at
 #' marker $k$ in a stated set of individuals, $q_k = 1 - p_k$; $p_{Ak}$, $p_{Bk}$
-#' are the frequencies among the lines of pool A and pool B, $\bar p_k$ a group
-#' mean, and $p_{0,k}$ the frozen base frequency of the founding candidate set.
+#' are the frequencies among the lines of pool A and pool B, $\bar p_k$ the
+#' frequency in a set $S$ computed as the mean of its members' $x_{ik}$ (@eq-x-freq),
+#' and $p_{0,k}$ the frozen base frequency of the founding candidate set.
 #' 
 #' ### Allele frequency and Hardy-Weinberg proportions
 #' 
@@ -440,10 +519,14 @@ fmt(sub_gd, 4)
 #' identity counted twice. In a large population with random union of gametes and
 #' no selection, migration or mutation, one generation of random mating sets the
 #' genotype frequencies to $p^2$, $2pq$ and $q^2$, the Hardy-Weinberg proportions
-#' [@falconer1996, ch. 1]. Neither of the two sets a hybrid programme measures is in
-#' those proportions. A pool of inbred lines has genotype frequencies $p$, $0$, $q$;
-#' a set of A $\times$ B single crosses has every allele from pool A paired with one
-#' from pool B, never with another from A. Hardy-Weinberg is used in this book as a
+#' [@falconer1996, ch. 1]. Neither of the two sets a hybrid programme measures is,
+#' in general, in those proportions. A pool of inbred lines has genotype frequencies
+#' $p$, $0$, $q$. A set of A $\times$ B single crosses pairs every allele from pool A
+#' with one from pool B, never with another from A; in the complete factorial its
+#' heterozygosity at marker $k$ is $p_{Ak}q_{Bk} + p_{Bk}q_{Ak}$, which exceeds the
+#' Hardy-Weinberg value $2\bar p_k\bar q_k$, with $\bar p_k = (p_{Ak} + p_{Bk})/2$,
+#' by $(p_{Ak} - p_{Bk})^2/2$, so it departs from the proportions at every marker
+#' whose frequency differs between the pools and at no other. Hardy-Weinberg is used in this book as a
 #' reference, the heterozygosity a set *would* have under random union of its
 #' gametes, not as a description of any set in it.
 #' 
@@ -477,6 +560,8 @@ fmt(sub_gd, 4)
 pA <- colMeans(GL[pool == "A", , drop = FALSE])
 all_h <- seq_len(ctx[["N"]])
 gp    <- gd_partition(all_h, ctx)
+td    <- theta_decompose(GL, pool, fL)                # every line once: equal weights
+Ns    <- c(all = status_number(all_h, ctx), S_div = status_number(S_div, ctx))
 het <- c(Ho_lines  = mean(GL == 0.5),
          He_pool_A = mean(2 * pA * (1 - pA)),
          Ho_hybrid = mean(ctx[["X"]] == 0.5),
@@ -492,7 +577,16 @@ stopifnot(het[["Ho_lines"]] == 0,   # coding guard: GL is 0/1 by construction (A
           isTRUE(all.equal(het[["He_hybrid"]], gp[["GD_T"]], tolerance = tol_id)),
           isTRUE(all.equal(het[["Ho_hybrid"]], gp[["GD_T"]] + gp[["GD_BS"]],
                            tolerance = tol_id)),
-          abs(gp[["GD_WI"]]) < tol_id)                # inbred parents
+          abs(gp[["GD_WI"]]) < tol_id,                # inbred parents
+          isTRUE(all.equal(gp[["GD_T"]], gp[["GD_WI"]] + gp[["GD_BI"]] + gp[["GD_BS"]],
+                           tolerance = tol_id)),      # @eq-gd-partition
+          # F_ST = GD_BS / GD_T is Nei's G_ST of the lines; equal pool weights give
+          # F_ST^btw / F_ST = 2 - F_ST^btw (@eq-stages-fst-ratio)
+          isTRUE(all.equal(gp[["F_ST"]], td[["Gst_Nei"]], tolerance = tol_id)),
+          isTRUE(all.equal(td[["Fst_Wright"]] / td[["Gst_Nei"]], 2 - td[["Fst_Wright"]],
+                           tolerance = tol_id)),
+          # N_s = 1 / (2 theta_S) lies in [1/2, 1] on molecular f
+          all(Ns >= 0.5 & Ns <= 1))
 # verification echo: the text reports these values; not a results table
 fmt(het, 4)
 
@@ -540,11 +634,17 @@ fmt(het, 4)
 #' \frac{1}{m}\sum_{k=1}^{m}\big(p_{b,k}^2 + q_{b,k}^2\big),
 #' $$ {#eq-hp-ibs-ibd}
 #' 
-#' the form @eding2001 use to estimate kinship from marker similarity. The chunk
+#' the same correction, for alleles alike in state in the founders, that
+#' @eding2001 make to estimate kinship from marker similarity.[^hp-eding] The chunk
 #' checks @eq-hp-ibs-ibd on full sibs ($A_{ij}/2 = 1/4$) and on unrelated
 #' individuals ($A_{ij} = 0$): each replicate draws two parents in Hardy-Weinberg
 #' proportions from a base with uniform $p_{b,k}$, breeds two full sibs from them,
 #' and uses the two parents themselves as the unrelated pair, at unlinked loci.
+#' 
+#' [^hp-eding]: What @eding2001 correct for is taken from their abstract; their
+#'     full text was not read for this book, so that their estimator has exactly the
+#'     form of @eq-hp-ibs-ibd is unverified. The equation is derived in the text and
+#'     checked by the chunk, not taken from them.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: hp-ibs-ibd
@@ -591,10 +691,15 @@ fmt(ibs, 4)
 #' Carlo one, under unlinked loci and a known base, from one seed.
 #' 
 #' The diagonal of $\mathbf{f}$ is the **self-coancestry** $s_i = f_{ii}$, the
-#' probability that two alleles drawn with replacement from $i$ are identical:
-#' $s_i = (1 + F_i)/2$ ($F_i$ the inbreeding coefficient of @sec-hp-inbreeding),
-#' which is 1 for an inbred line and 0.5 for an individual
-#' heterozygous at every marker (@sec-f-molecular). **Group coancestry** $\theta_S$
+#' probability that two alleles drawn with replacement from $i$ are identical in
+#' state: $s_i = (1 + F_i)/2$, so $s_i$ is 1 for an inbred line and 0.5 for an
+#' individual heterozygous at every marker (@sec-f-molecular), with $F_i$ the
+#' *molecular* inbreeding coefficient of @sec-hp-inbreeding (the fraction of markers
+#' at which $i$ is homozygous). The identity is a molecular one.
+#' With the IBD $F_i$ in its place it fails: a non-inbred individual drawn in
+#' Hardy-Weinberg proportions from the base of the Monte Carlo check of @eq-hp-ibs-ibd has IBD $F_i = 0$ but
+#' expected $s_i = (1 + m^{-1}\sum_k(p_{b,k}^2 + q_{b,k}^2))/2 =
+#' `r fmt((1 + ibs_base) / 2, 3)`$, not 0.5. **Group coancestry** $\theta_S$
 #' is the mean of all $f_{ij}$ over pairs in $S$, the diagonal included
 #' [@cockerham1967]; including the diagonal is what makes @eq-hp-gd exact.
 #' 
@@ -603,7 +708,8 @@ fmt(ibs, 4)
 #' The **inbreeding coefficient** $F_i$ of an individual is the probability that
 #' its two alleles at a locus are IBD; @wright1922
 #' introduced it as the correlation between uniting gametes. Its molecular
-#' counterpart in this book is the fraction of markers at which $i$ is homozygous.
+#' counterpart in this book, the **molecular** $F_i$, is the fraction of markers at
+#' which $i$ is homozygous: identity in state, with no base population.
 #' For a single cross the molecular $F_i$ is exactly the molecular coancestry of its
 #' two parent lines, $F_{(ab)} = f^L_{ab}$, because two homozygous lines agree in
 #' state exactly where their F1 is homozygous:
@@ -624,6 +730,13 @@ stopifnot(isTRUE(all.equal(F_hyb, fL[cbind(ped[["a"]], ped[["b"]])], tolerance =
 c(max_abs_diff = max(abs(F_hyb - fL[cbind(ped[["a"]], ped[["b"]])])))
 
 #' 
+#' Over all `r ctx[["N"]]` hybrids the largest deviation of $F_{(ab)}$ from
+#' $f^L_{ab}$ is `r local({x <- max(abs(F_hyb - fL[cbind(ped[["a"]], ped[["b"]])])); if (x == 0) "exactly 0" else fmt_sci(x)})`.
+#' The chunk also asserts $s_i = (1 + F_i)/2$ on every hybrid and, for the subset
+#' `S_div`, $\theta_S = \mathbf w^\top\mathbf f^L\mathbf w$ (@eq-collapse-theta),
+#' with $w_a$ the number of parental slots of $S$ that line $a$ fills divided by
+#' $2n_{sel}$: the quadratic form in line usage of departure 3 of @sec-hp-not-animal.
+#' 
 #' With inbred parents, individual $F$ carries no management information: it is 1
 #' for every line by construction (A2 of @sec-era-programme), and for a hybrid it
 #' is a property of the pair of parents, already in $\mathbf{f}^L$. Other
@@ -632,32 +745,38 @@ c(max_abs_diff = max(abs(F_hyb - fL[cbind(ped[["a"]], ped[["b"]])])))
 #' - $F_{drift}$ (@sec-genomic-era) is a property of a set *against the frozen
 #'   base*: the standardised squared change of allele frequencies from
 #'   $p_{0,k}$, averaged over markers [@meuwissen2020]. It is never negative.
-#'   $F_{hom}$, its homozygosity-lens companion, is the proportional loss of
-#'   expected heterozygosity against the same base and can be negative. The book
+#'   $F_{hom}$, its homozygosity-lens companion, is one minus the mean, over the
+#'   markers polymorphic in the same base, of the per-marker ratio
+#'   $p_kq_k/(p_{0,k}q_{0,k})$ (@eq-era-fhom): a per-marker standardised loss of
+#'   expected heterozygosity, not the ratio of the mean heterozygosities, and it
+#'   can be negative. The book
 #'   computes both on the merged frequencies of a hybrid set, a notional pool, so
-#'   $F_{hom}$ reads the $H_e$ of that pool, not the heterozygosity $H_o$ of the
-#'   product, and applies them to trajectories across cycles and to single
-#'   selections alike.
+#'   $F_{hom}$ reads the per-marker expected heterozygosities of that pool, not the
+#'   heterozygosity $H_o$ of the product, and applies them to trajectories across
+#'   cycles and to single selections alike.
 #' - $F_{ST}$ is a property of a set of subpopulations *at one time*: here, as in
 #'   @sec-subdivided, $GD_{BS}/GD_T$, the between-pool share of gene diversity
 #'   [@caballero2002, Eq. 8]. @sec-stages writes that form $F_{ST}$ (Nei's $G_{ST}$, @nei1973)
 #'   and separates from it $(\theta_w - \theta_{AB})/(1 - \theta_{AB})$, with $\theta_w$ and
 #'   $\theta_{AB}$ the mean within-pool and between-pool coancestry, written
-#'   $F^{\text{btw}}_{ST}$. The two are different quantities, the second near twice the first, and a value of one is never read
-#'   against the other.
+#'   $F^{\text{btw}}_{ST}$. The two are different quantities. For two pools of
+#'   equal weight, which every set of A $\times$ B hybrids has, their ratio is
+#'   exactly $F^{\text{btw}}_{ST}/F_{ST} = 2 - F^{\text{btw}}_{ST} \in [1, 2]$
+#'   (@eq-stages-fst-ratio), near 2 only at weak divergence, and a value of one is
+#'   never read against the other.
 #' - $F_{BN}$, `fst` in the code, is the Balding-Nichols parameter with which the
 #'   simulations draw the two pools' frequencies [@balding1995]. It is a setting of
 #'   the simulation, not a statistic computed on it, and @sec-notation shows that
 #'   the two differ.
 #' 
-#' ### Drift and effective size
+#' ### Drift and effective size {#sec-hp-drift}
 #' 
 #' In a finite population, the allele copies passed to the next generation are a
 #' sample of those present, so allele frequencies change by chance alone. This is
 #' **drift**. Let $n_{gam}$ be the number of allele copies sampled per generation,
 #' drawn independently from the current frequencies, with discrete generations (A4)
-#' and no selection, mutation or migration. Then expected heterozygosity decays
-#' geometrically,
+#' and no selection, mutation or migration. Then $H_t$, defined with @eq-hp-drift, decays
+#' geometrically in expectation,
 #' 
 #' $$
 #' \mathbb{E}[H_t] \;=\; H_0\Big(1 - \frac{1}{n_{gam}}\Big)^{t},
@@ -665,8 +784,10 @@ c(max_abs_diff = max(abs(F_hyb - fL[cbind(ped[["a"]], ped[["b"]])])))
 #' \qquad N_e = \frac{1}{2\Delta F},
 #' $$ {#eq-hp-drift}
 #' 
-#' with $H_t$ the expected heterozygosity $m^{-1}\sum_k 2 p_k q_k$ of the set at
-#' generation $t$, on that generation's frequencies, $\Delta F$ the fraction of it
+#' with $H_t = m^{-1}\sum_k 2 p_k q_k$ the Hardy-Weinberg heterozygosity (the $H_e$
+#' of @eq-hp-gd) of the set at generation $t$, on that generation's frequencies and
+#' so random under drift, $\mathbb{E}[\cdot]$ the expectation over replicate
+#' histories, $\Delta F$ the fraction of it
 #' lost per generation, and $N_e$ the **effective size**: the number
 #' of individuals of an idealised random-mating diploid population, which passes
 #' $n_{gam} = 2N_e$ copies, that would drift at the same rate
@@ -692,8 +813,16 @@ c(max_abs_diff = max(abs(F_hyb - fL[cbind(ped[["a"]], ped[["b"]])])))
 #' supplied; they follow from who is crossed. Loci of one pedigree share its parents,
 #' so the pedigree is the replicate and standard errors are taken across pedigrees.
 #' Without selfing the two gametes of a plant come from distinct parents, so the
-#' copies are not independent draws and @eq-hp-drift does not apply; the expected
-#' value there comes from the coancestry recursion in the chunk.
+#' copies are not independent draws and @eq-hp-drift does not apply. The expected
+#' value there comes from a coancestry recursion at $p = 0.5$. Write $c_t$ for the
+#' correlation, on the scale $2\Pr(\text{IBS}) - 1$, between allele copies drawn
+#' from two distinct plants of generation $t$; the two copies within a plant come
+#' from distinct parents, so their correlation is $c_{t-1}$. An allele of each of
+#' two plants traces to the same parent with probability $1/n$, and then to the
+#' same copy with probability $1/2$, so
+#' $c_{t+1} = (1 - 1/n)\,c_t + (1 + c_{t-1})/(2n)$ and
+#' $\mathbb{E}[H_t]/H_0 = 1 - c_{t+1}$, starting from $c_0 = 0$ and $c_{-1} = -1$
+#' (founders heterozygous at every locus).
 #' 
 ## -----------------------------------------------------------------------------
 #| label: hp-drift
@@ -725,10 +854,9 @@ retained <- function(scheme, n = n_plants) {   # H_t / H_0 of one pedigree
 pedigrees <- function(scheme) {
   vapply(seq_len(n_ped), function(r) retained(scheme), numeric(1))
 }
-# No selfing: on the scale 2 P(IBS) - 1 at p = 0.5, with c_t the coancestry of distinct
-# plants and within_t the correlation of the two alleles of a plant (it can be -1):
-# c_{t+1} = (1 - 1/n) c_t + (1 + within_t) / (2n), within_t = c_{t-1}, H_t / H_0 = 1 - c_{t+1}.
-# Heterozygous founders: within_0 = -1, c_0 = 0.
+# No selfing: the recursion of the text, c_{t+1} = (1 - 1/n) c_t + (1 + c_{t-1}) / (2n),
+# from c_{-1} = -1, c_0 = 0. c_t holds (c_{t-1}, c_t); after t_gen + 1 steps
+# c_t[2] = c_{t_gen + 1}, and E[H_t] / H_0 = 1 - c_{t+1}.
 c_t <- c(-1, 0)
 for (t in seq_len(t_gen + 1)) {
   c_t <- c(c_t[2], (1 - 1 / n_plants) * c_t[2] + (1 + c_t[1]) / (2 * n_plants))
@@ -774,9 +902,10 @@ round(dr, 4)
 #' 
 #' ## Why the animal-breeding setting does not transfer directly {#sec-hp-not-animal}
 #' 
-#' Most theory for managing diversity under selection -- optimal contributions
-#' [@meuwissen1997], the rate of inbreeding as the managed quantity, the comparison
-#' of relationship matrices [@meuwissen2020] -- was developed for a randomly mating
+#' The theory for managing diversity under selection that this book draws on --
+#' optimal contributions [@meuwissen1997], the rate of inbreeding as the managed
+#' quantity, the comparison of relationship matrices [@meuwissen2020] -- was
+#' developed for a randomly mating
 #' population of non-inbred individuals in which the selection candidate is an
 #' individual. A hybrid programme departs from that in three ways, each stated in the
 #' preface and each made precise elsewhere:
@@ -786,9 +915,10 @@ round(dr, 4)
 #'    quantity is an allele frequency in a pool (@sec-subdivided, and A2 of
 #'    @sec-era-programme).
 #' 2. **The population is permanently subdivided, and the subdivision is part of
-#'    the product.** Between-pool divergence $GD_{BS}$ is to be maintained, not
-#'    minimised as a symptom of drift; what it buys, and the conditions under which
-#'    it buys nothing, are derived in @sec-heterosis.
+#'    the product.** Between-pool divergence $GD_{BS}$ is monitored, not
+#'    minimised as a symptom of drift, and not a target either (@tbl-keystone);
+#'    what it buys, and the conditions under which it buys nothing, are derived
+#'    in @sec-heterosis.
 #' 3. **Candidates are crosses of fixed lines.** The coancestry of a set of single
 #'    crosses is a quadratic form in how often each parent line is used, so the
 #'    hybrid-by-hybrid matrix is never needed (@sec-collapse).

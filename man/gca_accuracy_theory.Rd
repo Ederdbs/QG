@@ -21,7 +21,9 @@ A line evaluated in `c` crosses with `r` plots each has a cross mean whose
 error around its GCA is `s2s / c + s2e / (c r)`, so the correlation between
 the true and estimated GCA is the square root of the heritability of that
 mean. The SCA term is the Sprague and Tatum (1942) argument for more
-testers. It describes least squares; BLUP on a connected design exceeds it.
+testers. It describes least squares. BLUP on a sparse design falls below it
+(chapter 04e, table of formula against BLUP); it is not an upper bound on BLUP
+in general.
 }
 \examples{
 gca_accuracy_theory(c = 1:4, r = 1, s2g = 8, s2s = 3, s2e = 42)

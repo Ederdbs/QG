@@ -7,7 +7,7 @@ description: >
   definitions, assumptions, redundancy, transitions, cross-reference graph, and promises
   made in one chapter and kept in another. Reports, does not edit the book.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-sonnet-5-5
 effort: high
 ---
 

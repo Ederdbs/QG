@@ -15,10 +15,12 @@ hybrid_theta_from_usage(u, fL)
 A scalar.
 }
 \description{
-`theta_hyb = (u' fL u) / (2n)^2` with `u` the count of selected hybrids using
-each line. The hybrid-by-hybrid matrix is never needed: the cost is `O(L^2)`
+`theta_hyb = (k' fL k) / (2n)^2` with `k` (argument `u`) the count of
+selected hybrids using each line. The hybrid-by-hybrid matrix is never needed: the cost is `O(L^2)`
 in the number of lines, with no hybrid matrix, against `O(n^2)` for the
 `n x n` submatrix route. That is an asymptotic statement only: at small `n`
-(e.g. `N = 2500`, `n = 50`) the line route measured slower, and it pays off
-only for large `n` (see the cost comparison in the book's catalogue chapter).
+(e.g. `N = 2500`, `n = 50`) the two routes are not ordered (a few
+microseconds of a single cached run against a timer resolving about 1 us),
+and the line route is cheaper from `n = 200` (see the cost comparison in the
+book's chapter on choosing metrics).
 }

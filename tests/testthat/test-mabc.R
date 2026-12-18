@@ -192,6 +192,18 @@ test_that("summarise_reps counts lost replicates as failures", {
   expect_equal(s$p_both, 0.5)      # 1 of 2 replicates, not 1 of 1 survivor
 })
 
+test_that("the drag ceiling is pooled: summed drag <= drag_per_gene * k, not per gene", {
+  mk <- function(drag) data.frame(rep = 1, gen = 3, ibd = 0.95, dose = 0.05,
+                                  drag = drag, n_fg = 5, ibd_pop_mean = 0.9,
+                                  fail = FALSE)
+  # k = 3: ceiling 90 cM on the sum. 85 cM passes even though one gene could
+  # carry far more than 30 cM of it; 95 cM fails.
+  expect_equal(summarise_reps(mk(85), mabc_opt, k = 3)$p_drag, 1)
+  expect_equal(summarise_reps(mk(95), mabc_opt, k = 3)$p_drag, 0)
+  # k = 1: pooled and per-gene coincide
+  expect_equal(summarise_reps(mk(31), mabc_opt, k = 1)$p_drag, 0)
+})
+
 test_that("select_parent docstring matches mabc_index_comparison.csv", {
   f <- testthat::test_path("..", "..", "book", "data", "mabc_index_comparison.csv")
   skip_if_not(file.exists(f))      # book/ is .Rbuildignore'd: repo runs only

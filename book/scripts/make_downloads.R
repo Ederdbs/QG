@@ -13,6 +13,34 @@ stopifnot(file.exists("book/_quarto.yml"))
 site <- "https://ederdbs.github.io/QG"
 raw  <- "https://raw.githubusercontent.com/Ederdbs/QG/main/book"
 marker <- "<!-- reproduce-chapter -->"
+base_pkgs <- rownames(utils::installed.packages(priority = "base"))
+
+# Suggests reached through hybdiv itself (optimal_contributions() -> quadprog,
+# sel_exact() -> highs, ...): read the function definitions of R/ without
+# evaluating them, record which Suggests each uses as pkg::, close over the
+# calls between package functions, and look up the functions a script calls.
+sugg <- trimws(sub("\\(.*", "", strsplit(read.dcf("DESCRIPTION", "Suggests"), ",")[[1]]))
+defs <- unlist(lapply(list.files("R", "\\.R$", full.names = TRUE), function(f)
+  Filter(function(e) is.call(e) && as.character(e[[1]]) %in% c("<-", "=") &&
+           is.call(e[[3]]) && identical(e[[3]][[1]], as.name("function")),
+         as.list(parse(f, keep.source = FALSE)))))
+syms <- stats::setNames(lapply(defs, function(e) all.names(e[[3]])),
+                        vapply(defs, function(e) as.character(e[[2]]), ""))
+fn_pkgs <- lapply(syms, intersect, sugg)
+repeat {
+  nxt <- lapply(names(syms), function(fn)
+    unique(c(fn_pkgs[[fn]], unlist(fn_pkgs[intersect(syms[[fn]], names(syms))]))))
+  names(nxt) <- names(syms)
+  if (identical(nxt, fn_pkgs)) break
+  fn_pkgs <- nxt
+}
+suggests_via_hybdiv <- function(code) {
+  pd <- utils::getParseData(parse(text = code, keep.source = TRUE))
+  called <- unique(pd[["text"]][pd[["token"]] == "SYMBOL_FUNCTION_CALL"])
+  unique(unlist(fn_pkgs[intersect(called, names(fn_pkgs))]))
+}
+stopifnot(identical(suggests_via_hybdiv("optimal_contributions(f)"), "quadprog"),
+          length(suggests_via_hybdiv("x <- 'optimal_contributions(f)'")) == 0)
 
 # Chapters and appendices that carry code (index and references do not).
 yml <- readLines("book/_quarto.yml")
@@ -52,6 +80,12 @@ for (f in qmd) {
   j <- max(grep("^## -----", r[seq_len(i)]))   # the whole setup chunk goes
   # chunks that print a package source file (#| file:) have no body here
   r[which(r == "# NA")] <- "# (the book prints a package source file here; see the function in R/)"
+  # packages the script calls itself (pkg:: or library(pkg)), beyond base R and
+  # hybdiv, plus the Suggests the hybdiv functions it calls need
+  code <- c(r[!grepl("^\\s*#", r)], body)
+  used <- sub("^library\\(|::$", "", unlist(regmatches(code,
+            gregexpr("[A-Za-z][A-Za-z0-9.]*::|library\\([A-Za-z][A-Za-z0-9.]*", code))))
+  extra <- sort(setdiff(c(used, suggests_via_hybdiv(r)), c("hybdiv", base_pkgs)))
   hdr <- c(
     sprintf("# %s -- standalone script of the chapter %s", id, f),
     sprintf("# Book: %s/%s.html", site, id),
@@ -61,6 +95,10 @@ for (f in qmd) {
     "#",
     "# Requirements: R >= 4.1 and the 'hybdiv' package (this repository's root):",
     "#   install.packages('remotes'); remotes::install_github('Ederdbs/QG')",
+    if (length(extra))
+      sprintf("# It also calls %s: install.packages(c(%s))",
+              paste0("'", extra, "'", collapse = ", "),
+              paste0("'", extra, "'", collapse = ", ")),
     "# Run it top to bottom in an empty working directory.",
     "",
     "library(hybdiv)", body, "", fetch)

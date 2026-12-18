@@ -17,9 +17,11 @@ block_lengths(pop, map, n_lines = 40)
 A numeric vector of block lengths in cM.
 }
 \description{
-Block length depends only on the number of meioses, not on `N`. The
-instrument against linkage drag is therefore an intercrossing cycle, not more
-field area.
+Mean block length is set by the number of meioses a haplotype has passed
+through and changes little with `N` in the cached grid: no selection acts on
+junction count, so a flat slope in `N` is expected and is not evidence about
+linkage drag (the donor segment kept around a selected target), which this
+function does not measure.
 }
 \seealso{
 Other F2 sizing metrics:

@@ -1,0 +1,13 @@
+
+## Stale pointers to Trap 3 (08-S1 to 08-S5), prose only, no chunk touched
+
+| ID | file:line | old wording | new wording | status |
+|---|---|---|---|---|
+| 08-S1 | book/05-genomic-era.qmd:2085 | "@sec-stages Trap 3 says to hold $F_{ST}$ in a band and not at a maximum, and the argument behind it ... is against a high value only; no lower edge, no width and no procedure for a band is established in this book." | "@sec-stages Trap 3 says not to push $F_{ST}$ up as a target, and the argument behind it ... " (rest of sentence unchanged) | fixed |
+| 08-S2a | book/05b-heterosis-dominance.qmd:932 | "$F_{ST}$ should be held in a band and not at a maximum; it points here for the expected heterosis" | "$F_{ST}$ should not be pushed up as a target; it points here for the expected heterosis" | fixed |
+| 08-S2b | book/05b-heterosis-dominance.qmd:934-936 | "For the band itself this chapter supplies arguments against a high value only ...: no lower edge, no bounds and no procedure, and nothing here makes $GD_{BS}$ a target" | "This chapter supplies arguments against a high value only ...: no lower edge, no bounds, no width and no procedure for a band, and nothing here makes $GD_{BS}$ a target" | fixed |
+| 08-S3 | book/05b-heterosis-dominance.qmd:1853-1854 | "against maximising the statistic $F_{ST}$ -- the upper side of the band that @sec-stages Trap 3 will recommend." | "against maximising the statistic $F_{ST}$ -- an argument against a high value, which @sec-stages Trap 3 also gives." | fixed |
+| 08-S4 | book/05b-heterosis-dominance.qmd:2843-2844 | "@sec-stages Trap 3, later, recommends holding $F_{ST}$ in a band: @sec-heterosis-flat and @sec-heterosis-relocation argue against a high value only, and this chapter derives no lower edge, bounds or procedure." | "@sec-stages Trap 3, later, says not to push $F_{ST}$ up as a target: @sec-heterosis-flat and ... " (rest unchanged) | fixed |
+| 08-S5 | book/11-plant-literature.qmd:709-710 | "Hold between-pool divergence in a band rather than maximising it (Trap 3 of @sec-stages); the width of the band is a programme decision." | "Do not push between-pool divergence up as a target (Trap 3 of @sec-stages); the arguments given there are against a high value only, and no lower edge, width or procedure for a band is established." | fixed |
+
+Not touched: 05:2478 and 05:1836, 05b:2316, 11:409 (already consistent, per it2-verdict). No render, no commit; chapters 05, 05b, 11 re-execute at the next render and `make_downloads.R` was not run (prose-only edits to chunk-free sentences; the purl scripts carry them as `#'` comments, so re-run it before render).

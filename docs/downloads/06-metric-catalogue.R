@@ -75,13 +75,17 @@ idx <- sample.int(ctx[["N"]], n_sel)
 #' @sec-genomic-era separated two lenses on one selection, $F_{hom}$ and
 #' $F_{drift}$, and read both against a resampled null of random subsets before that
 #' null had been defined. This chapter is where the catalogue of metrics is defined
-#' once, where the baseline of that null is derived (@sec-baseline), and where every
-#' metric, those two lenses included, is read against it (@sec-catalogue-null). It also
+#' once, where the baseline of that null is derived (@sec-baseline), and where eight
+#' of them, those two lenses included, are read against it (@tbl-catalogue-z in
+#' @sec-catalogue-null, which also lists the metrics it does not read against it). It also
 #' settles what "no loss" means, which turns out to be less obvious than it sounds.
 #' 
-#' Every metric in the catalogue has the same signature, `f(idx, ctx) -> scalar`.
-#' That uniformity is what makes metrics interchangeable inside an optimiser and what
-#' lets @sec-choosing benchmark them against each other on equal terms. It does not
+#' Every metric in the catalogue is called the same way, `f(idx, ctx)`, except the
+#' allelic-richness count $A_{\text{ret}}$, which takes a set of lines (@sec-richness).
+#' Most return a scalar; `theta_pools()`, `gd_partition()`, `ne_lines_pool()` and
+#' `freq_metrics()` return a named vector, the components of a decomposition. That
+#' uniform call is what makes the scalar metrics interchangeable inside an optimiser and
+#' what lets @sec-choosing benchmark them against each other on equal terms. It does not
 #' mean that they read the same object, and this chapter keeps four inputs apart
 #' (@sec-coancestry gives the convention):
 #' 
@@ -90,11 +94,14 @@ idx <- sample.int(ctx[["N"]], n_sel)
 #'   `eff_dim()`, and the `GD_WI_hyb` column of `gd_partition()`;
 #' - **the marker frequencies of the selection**, `colMeans(ctx[["X"]][idx, ])`, with
 #'   the frozen base `ctx[["p0"]]` for the two lenses: `theta_from_freq()`,
-#'   `he_nei()`, `alleles_lost()`, $F_{hom}$ and $F_{drift}$;
+#'   `he_nei()`, `alleles_lost()`, $F_{hom}$ and $F_{drift}$ (`freq_metrics()` returns
+#'   these with `cov_diag` and `rare_retained`, defined in @sec-era-step2 and @sec-era-step3,
+#'   not repeated here);
 #' - **the pedigree**, `ctx[["ped"]]`, which says which lines parent each hybrid:
 #'   `ne_parents()`, `ne_lines_pool()`;
-#' - **the line coancestry** `ctx[["fL"]]` weighted by line usage, which is the
-#'   pedigree again: `theta_pools()` and `gd_partition()`.
+#' - **the line coancestry** `ctx[["fL"]]`, molecular coancestry between lines,
+#'   weighted by the line usage that the pedigree gives: `theta_pools()` and
+#'   `gd_partition()`.
 #' 
 #' Only the first group reads the hybrid-level matrix $\mathbf{f}$, and a centred
 #' matrix stored in its place would reach only that group (@sec-coancestry).
@@ -106,8 +113,8 @@ idx <- sample.int(ctx[["N"]], n_sel)
 #' average over all pairs of individuals and cite @cockerham1967 for it (Cockerham's
 #' own text was not checked here):
 #' 
-#' $$\theta_S \;=\; \frac{1}{n^2}\sum_{i \in S}\sum_{j \in S} f_{ij}
-#'             \;=\; \frac{1}{n^2}\,\mathbf{1}'\mathbf{f}_S\mathbf{1}.$$ {#eq-catalogue-theta}
+#' $$\theta_S = \frac{1}{n^2}\sum_{i \in S}\sum_{j \in S} f_{ij}
+#'             = \frac{1}{n^2}\,\mathbf{1}'\mathbf{f}_S\mathbf{1}.$$ {#eq-catalogue-theta}
 #' 
 #' It is the probability that two alleles sampled at random *from the whole set*
 #' are identical -- including the possibility that both come from the same
@@ -118,7 +125,7 @@ idx <- sample.int(ctx[["N"]], n_sel)
 #' Splitting the diagonal mean $\bar f_d$ from the off-diagonal mean $\bar f_o$ of
 #' @eq-catalogue-theta,
 #' 
-#' $$\theta_S \;=\; \frac{\bar f_d}{n} \;+\; \frac{n-1}{n}\,\bar f_o .$$ {#eq-catalogue-split}
+#' $$\theta_S = \frac{\bar f_d}{n} + \frac{n-1}{n}\,\bar f_o .$$ {#eq-catalogue-split}
 #' 
 #' So the off-diagonal mean -- the metric many programmes already report -- is one
 #' of two terms. When $\bar f_d$ varies little across individuals, which is the
@@ -156,7 +163,9 @@ fmt(as.data.frame(cmp), 5)
 #' $\bar f_o$ is `r fmt(rank_cor, 3)`; five points are a check of the ordering,
 #' not an estimate of the correlation.
 #' 
-#' The off-diagonal metric ranks correctly. What it does not give you is an
+#' On these five selections the off-diagonal mean ranks the sets as $\theta_S$ does,
+#' under the condition stated above (little variation of $\bar f_d$); this chapter does
+#' not show that it does so when that condition fails. What it does not give you is an
 #' interpretable scale or a defensible baseline -- which is what the rest of this
 #' chapter supplies.
 #' 
@@ -211,7 +220,7 @@ data.frame(quantity = c("theta, via_submatrix", "theta, via_frequency",
 #' 3. Two computation routes with the same answer and very different costs. The
 #'    matrix route is $O(n^2)$; the frequency route is $O(nm)$. For $n = 200$ and
 #'    $m = 25000$ that is forty thousand operations against five million.
-#'    @tbl-catalogue-timing times both at this chapter's scale.
+#'    The timings of both are in @tbl-catalogue-timing, at this chapter's scale.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-timing
@@ -228,13 +237,16 @@ bench_us <- function(f, target = 0.4) {
 }
 us_matrix    <- bench_us(function() theta_group(idx, ctx))
 us_frequency <- bench_us(function() theta_from_freq(idx, ctx))
+stopifnot(us_frequency > us_matrix)   # the sentence below reads the ratio as above 1
 fmt(data.frame(quantity = c("us_matrix", "us_frequency", "ratio"),
                value = c(us_matrix, us_frequency, us_frequency / us_matrix)), 2)
 
 #' 
-#' The matrix route is the one that belongs in an optimiser's inner loop, against the
-#' frequency route. @sec-collapse gives a line-level route; whether that one is cheaper
-#' depends on $n$ (@sec-choosing-cost).
+#' At this chapter's scale ($n < m$) the matrix route is the cheaper of the two, as
+#' $O(n^2)$ against $O(nm)$ says: on the run of @tbl-catalogue-timing the frequency route
+#' took `r fmt(us_frequency / us_matrix, 1)` times the time of the matrix route (one
+#' unreplicated run). @sec-collapse gives a line-level route; whether that one is cheaper
+#' than the matrix route depends on $n$ (@sec-choosing-cost).
 #' 
 #' ## Status number $N_s$ {#sec-ns}
 #' 
@@ -256,16 +268,16 @@ fmt(data.frame(quantity = c("us_matrix", "us_frequency", "ratio"),
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-ns-edge
-#| tbl-cap: "The two bounds of $\\theta_S$ and $N_s$ (@eq-catalogue-ns) on five individuals, from `theta_group()` and `status_number()` applied to a synthetic $5 \\times 5$ matrix substituted for $\\mathbf{f}$ (no simulated data): all elements 1/2 (every group frequency 0.5, $\\theta_S$ at its lower bound) and all elements 1 (all individuals identical and homozygous, $\\theta_S$ at its upper bound). Dimensionless."
+#| tbl-cap: "The two bounds of $\\theta_S$ and $N_s$ (@eq-catalogue-ns) on five individuals, from `theta_group()` and `status_number()` applied to a synthetic $5 \\times 5$ matrix substituted for $\\mathbf{f}$ (no simulated data): all elements 1/2 (every group frequency 0.5, $\\theta_S$ at its lower bound) and all elements 1 (all individuals identical and homozygous, $\\theta_S$ at its upper bound). Dimensionless, three decimals."
 fake <- ctx
 fake[["f"]] <- matrix(0.5, 5, 5)      # every group frequency 0.5: theta at its lower bound
 lo <- c(theta = theta_group(1:5, fake), Ns = status_number(1:5, fake))
 fake[["f"]] <- matrix(1, 5, 5)        # all identical and homozygous: theta at its upper bound
 hi <- c(theta = theta_group(1:5, fake), Ns = status_number(1:5, fake))
-data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL)
+fmt(data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL), 3)
 
 #' 
-#' Five individuals give $N_s = 1$, not 5. The five selections of this chapter fall
+#' Five individuals give $N_s = 1$ at the lower bound and $N_s = 1/2$ at the upper, not 5. The five selections of this chapter fall
 #' between `r fmt(min(sapply(sels, status_number, ctx = ctx)), 3)` and
 #' `r fmt(max(sapply(sels, status_number, ctx = ctx)), 3)`.
 #' 
@@ -273,13 +285,14 @@ data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL
 #' ## $N_s$ is a descriptor, not a drift projection
 #' 
 #' @toro2020 report, in their abstract, that under optimal molecular management
-#' diversity increases in the early generations, so that the **rate-based** effective
-#' size $N_e = 1/(2\Delta F)$ (@eq-era-rate) takes negative values, and that in the
-#' long term it does not reach an asymptote and behaves unpredictably. Only the
-#' abstract was read for this chapter.
+#' diversity increases in the early generations, so that the effective population size
+#' takes negative values, and that in the long term it does not reach an asymptote and
+#' behaves unpredictably. Only the abstract was read for this chapter; the abstract does
+#' not name the formula, and reading that size as the **rate-based** effective size
+#' $N_e = 1/(2\Delta F)$ (@eq-era-rate) is this book's gloss.
 #' 
 #' This does not invalidate $N_s$. $N_s$ is a monotonic reparametrisation of
-#' $\theta$ -- a *static descriptor of a set* -- while $N_e$ is a *rate between
+#' $\theta$ -- a *static descriptor of a set* -- while the rate-based $N_e$ is a *rate between
 #' generations*. Use $N_s$ to compare sets; do not extrapolate it to project future
 #' drift. For the same reason, do not substitute the linkage-disequilibrium $N_e$
 #' here: that estimates population history, not the composition of a selected
@@ -288,9 +301,9 @@ data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL
 #' 
 #' And, from @sec-genomic-era: $\theta$ tracks homozygosity, not drift. $GD$ and
 #' $N_s$ describe the expected heterozygosity $H_e$ of the merged set at its own
-#' frequencies (@eq-hp-gd). That is not the heterozygosity the F1s carry. For the
-#' complete factorial of the selected lines at their usage weights the expected F1
-#' heterozygosity is
+#' frequencies (@eq-hp-gd). That is not the heterozygosity the F1s carry. For inbred
+#' parent lines (assumption A2, @sec-era-programme) and the complete factorial of the
+#' selected lines at their usage weights the expected F1 heterozygosity is
 #' $GD_T + GD_{BS}$ (@eq-het-theta-ab, @sec-hybrid-programme), and the heterozygosity of
 #' the pairs actually kept is $2\,GD_{WI\text{-}hyb}$, which a selection can move
 #' against $GD$. In @tbl-catalogue-gd-partition, from the random subset of this chapter
@@ -308,7 +321,7 @@ data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL
 #' frequencies are moving as unmanaged drift would have moved them, which matters
 #' more across multiple recurrent cycles than for a single round of hybrid selection.
 #' 
-#' ## Effective number of parents
+#' ## Effective number of parents {#sec-catalogue-neparents}
 #' 
 #' A metric independent of $\mathbf{f}$, computed purely from the pedigree. With
 #' $p_i$ the frequency with which line $i$ appears as a parent among the selected
@@ -319,8 +332,8 @@ data.frame(case = c("all f = 0.5", "all f = 1"), rbind(lo, hi), row.names = NULL
 #' the reciprocal of Simpson's concentration index $\sum_i p_i^2$ [@simpson1949]
 #' (here $p_i = k_i/(2n)$, the $w_a$ of @sec-choosing, so the same number is $1/\sum_a w_a^2$ there);
 #' the founder equivalents of @lacy1989 are attributed the same form over founder
-#' contributions (UNVERIFIED: the 1989 paper was not available, only the concept was
-#' confirmed from secondary sources). It captures what coancestry can blur: in a
+#' contributions (the 1989 paper was not available here; the form is taken from
+#' secondary sources, not checked against it). It captures what coancestry can blur: in a
 #' hypothetical set of 200 hybrids that draws on only 12 lines, $\theta$ can be
 #' acceptable if those 12 happen to be genetically distant from each other. The case
 #' is constructed, not computed here.
@@ -340,9 +353,10 @@ fmt(data.frame(Ne_parents = sapply(sels, ne_parents, ctx = ctx)), 2)
 #' `r fmt(100 * (theta_group(sels[["truncation"]], ctx) / theta_group(sels[["random"]], ctx) - 1), 2)` %.
 #' On the z scale of @tbl-catalogue-z the order reverses on this founder draw,
 #' because $\theta$ varies far less among random subsets than $N_{e,\text{par}}$ does
-#' (@tbl-catalogue-seeds-z counts the draws, of twenty, on which it does). The cost of
-#' $N_{e,\text{par}}$ is a `tabulate` call, which makes it a natural candidate to enter the objective
-#' function alongside $\theta$ -- and in @sec-choosing it does.
+#' (@sec-catalogue-null gives the two coefficients of variation;
+#' @tbl-catalogue-seeds-z counts the draws, of twenty, on which the order reverses). The cost of
+#' $N_{e,\text{par}}$ is a `tabulate` call, which makes it a natural second metric to compute
+#' inside an optimiser alongside $\theta$ -- and @sec-choosing-recommendation recommends it there.
 #' 
 #' ## Allelic richness {#sec-richness}
 #' 
@@ -351,11 +365,11 @@ fmt(data.frame(Ne_parents = sapply(sels, ne_parents, ctx = ctx)), 2)
 #' closed population, with no reintroduction from outside germplasm, the loss is
 #' irreversible. @lopezcortegano2019 (pp. 1-2) relate expected heterozygosity to the
 #' short-term response to selection and allelic diversity, which is more sensitive to
-#' bottlenecks, to the long-term one. So count markers that were polymorphic in the population
+#' bottlenecks, to the long-term one. So count markers that were polymorphic in the candidate set
 #' and became rare or fixed in the selection, with MAF the minor allele frequency
-#' in the selection $(S)$ or in the whole population (pop):
+#' in the selection $(S)$ or in the whole candidate set of $N$ hybrids (pop, the `maf_pop` of the context):
 #' 
-#' $$A_{\text{lost}} = \#\{k : \text{MAF}^{(S)}_k < 0.05 \;\wedge\;
+#' $$A_{\text{lost}} = \#\{k : \text{MAF}^{(S)}_k < 0.05 \wedge
 #'                             \text{MAF}^{(\text{pop})}_k \ge 0.05\}.$$ {#eq-catalogue-alleles-lost}
 #' 
 #' @tbl-catalogue-alleles-lost counts $A_{\text{lost}}$ for the five selections.
@@ -407,7 +421,7 @@ fmt(data.frame(alleles_lost = sapply(sels, alleles_lost, ctx = ctx)), 0)
 #' coancestry keep more than half of it, and `alleles_lost` keeps about a third, as
 #' much as $N_{e,\text{par}}$ does. On that analysis the rank correlation of `alleles_lost` with $\theta$ is
 #' `r fmt(rho_red[["alleles_lost_MAF"]], 3)` ($\rho^2 =$
-#' `r fmt(rho_red[["alleles_lost_MAF"]]^2, 2)`), strong but short of a monotone relation, so the case for tracking it rests on the argument above, that a lost rare
+#' `r fmt(rho_red[["alleles_lost_MAF"]]^2, 2)`), strong but short of a monotone relation, so the case for tracking it rests on the argument at the head of this section, that a lost rare
 #' allele barely moves $\theta$, and on the result of @lopezcortegano2019 reported in @sec-richness. It
 #' does not rest on the redundancy analysis. That analysis does not include `F_drift`
 #' or `F_hom`, so it says nothing about them; of the metrics in @tbl-catalogue-z,
@@ -456,14 +470,14 @@ fmt(data.frame(alleles_lost = sapply(sels, alleles_lost, ctx = ctx)), 0)
 #'   \qquad
 #'   \text{A-NE} = \frac{1}{N}\sum_{i=1}^{N} \min_{j \in S} \eta_{ij},$$ {#eq-catalogue-ene-ane}
 #' 
-#' with $N$ the number of candidates in the population.
+#' with $N$ the number of candidates.
 #' 
 #' - **E-NE** measures **non-redundancy within the
 #'   selection**. It distinguishes "200 individuals spread out" from "100
 #'   near-identical pairs spread out" -- configurations that can share the same
 #'   $\theta$.
 #' - **A-NE** measures **representativeness of the
-#'   population**. It detects a selection that optimises $\theta$ by concentrating
+#'   candidate set**. It detects a selection that optimises $\theta$ by concentrating
 #'   in one region of genetic space and ignoring the rest.
 #' 
 #' @tbl-catalogue-ene-ane gives both for the five selections of this chapter.
@@ -482,6 +496,19 @@ ane_odong <- vapply(sels, function(s) {
 ane_pkg <- vapply(sels, ane, numeric(1), ctx = ctx)
 ane_gap <- ane_pkg - ane_odong
 stopifnot(all(ane_gap >= 0))
+# the gap in general, and how often the self-distance is the nearest entry
+ane_gap_formula <- vapply(sels, function(s) {
+  d <- 1 - ctx[["f"]][s, s, drop = FALSE]
+  sum(apply(d, 1, min)) / ctx[["N"]]
+}, numeric(1))
+stopifnot(isTRUE(all.equal(ane_gap, ane_gap_formula)))
+n_self_nearest <- vapply(sels, function(s) {
+  d <- 1 - ctx[["f"]][s, s, drop = FALSE]; o <- d; diag(o) <- Inf
+  sum(diag(d) <= apply(o, 1, min))
+}, numeric(1))
+stopifnot(all(n_self_nearest == n_sel),     # the self-distance is the nearest entry
+          isTRUE(all.equal(ane_gap, vapply(sels, function(s)
+            sum(1 - diag(ctx[["f"]])[s]) / ctx[["N"]], numeric(1)))))
 
 #' 
 #' Note the direction: A-NE is a distance to the *nearest selected entry*, so
@@ -490,10 +517,16 @@ stopifnot(all(ane_gap >= 0))
 #' `ane()` departs from @odong2013 in one term of @eq-catalogue-ene-ane. There an accession that is itself in
 #' the selection is its own nearest entry at distance 0; here
 #' $\eta_{ii} = 1 - f_{ii} > 0$ for every heterozygous hybrid, so each selected
-#' individual contributes its own self-distance instead of 0. Over these five
+#' individual contributes the smaller of its self-distance and its distance to the
+#' nearest other selected hybrid, instead of 0; the gap is
+#' $N^{-1}\sum_{i \in S}\min_{j \in S}\eta_{ij}$ (asserted). On these data the self-distance
+#' is the smaller one for all 60 selected hybrids of each of the five selections (asserted), so
+#' the gap equals $N^{-1}\sum_{i \in S}\eta_{ii}$. Over these five
 #' selections the self-distance-zero version is lower by
-#' `r fmt(min(ane_gap), 4)` to `r fmt(max(ane_gap), 4)`, and the ranking of the five selections is
-#' `r if (identical(rank(ane_pkg), rank(ane_odong))) "unchanged" else "changed"`.
+#' `r fmt(min(ane_gap), 4)` to `r fmt(max(ane_gap), 4)`, a near-constant shift, which is why
+#' the ranking of the five selections is
+#' `r if (identical(rank(ane_pkg), rank(ane_odong))) "unchanged" else "changed"`; with
+#' another $\mathbf{f}$ the shift need not be near-constant, and this was not examined.
 #' The package keeps its definition so that the z-scores of @tbl-catalogue-z, computed
 #' in this chapter, and the optimisation chapters that call `ane()` stay on one
 #' definition. The cached redundancy analysis of @sec-choosing is external data without
@@ -507,8 +540,8 @@ stopifnot(all(ane_gap >= 0))
 #' $$D_{\text{eff}} = \frac{(\sum_i \gamma_i)^2}{\sum_i \gamma_i^2}$$ {#eq-catalogue-deff}
 #' 
 #' has the form of the participation ratio, a term from the physics of localised
-#' vibrational modes (the attribution to @belldean1970 is UNVERIFIED: the paper could
-#' not be opened) applied here to eigenvalues. It counts
+#' vibrational modes (the attribution to @belldean1970 is not checked: the paper
+#' could not be opened) applied here to eigenvalues. It counts
 #' how many independent directions of genetic variation remain: 1 if all
 #' variation lies on a single axis, $n - 1$ if spread evenly over the $n - 1$
 #' dimensions that double-centering leaves. @tbl-catalogue-deff gives it for the
@@ -516,7 +549,7 @@ stopifnot(all(ane_gap >= 0))
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-deff
-#| tbl-cap: "Effective dimensionality $D_{\\text{eff}}$ (@eq-catalogue-deff), from `eff_dim()`, on the double-centered $60 \\times 60$ submatrix of $\\mathbf{f}$, so at most 59. Five selections of $n$ = 60 from the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1): random, a random subset (seed 42); trunc_cap, truncation on the index with each line used at most 4 times; greedy_w, greedy on index and coancestry with index weight $\\omega$ = 0.001 (argument `w` of `sel_greedy()`); greedy_div, greedy on coancestry alone ($\\omega$ = 0); truncation, the top 60 on the index. The chunk also asserts the Rayleigh bound on the uncentered submatrix discussed below. Number of dimensions, two decimals."
+#| tbl-cap: "Effective dimensionality $D_{\\text{eff}}$ (@eq-catalogue-deff), from `eff_dim()`, on the double-centered $60 \\times 60$ submatrix of $\\mathbf{f}$, so at most 59. Five selections of $n$ = 60 from the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1): random, a random subset (seed 42); trunc_cap, truncation on the index with each line used at most 4 times; greedy_w, greedy on index and coancestry with index weight $\\omega$ = 0.001 (argument `w` of `sel_greedy()`); greedy_div, greedy on coancestry alone ($\\omega$ = 0); truncation, the top 60 on the index. The chunk also asserts the Rayleigh bound on the uncentered submatrix discussed below and computes the rank correlations with $\\theta_S$ over 300 random subsets (seed 3) given in the text. Number of dimensions, two decimals."
 fmt(data.frame(D_eff = sapply(sels, eff_dim, ctx = ctx)), 2)
 
 # leading eigenvalue of the raw submatrix against n * theta (Rayleigh bound)
@@ -531,6 +564,19 @@ l_unc <- eigen(ctx[["f"]][sels[["random"]], sels[["random"]]],
                symmetric = TRUE, only.values = TRUE)$values
 D_unc <- sum(l_unc)^2 / sum(l_unc^2)
 
+# rank correlation with theta over random subsets, uncentered ratio and eff_dim()
+set.seed(3)
+rs_deff <- replicate(300, sample.int(ctx[["N"]], n_sel), simplify = FALSE)
+th_rs  <- vapply(rs_deff, theta_group, numeric(1), ctx = ctx)
+Dc_rs  <- vapply(rs_deff, eff_dim, numeric(1), ctx = ctx)
+Du_rs  <- vapply(rs_deff, function(s) {
+  l <- eigen(ctx[["f"]][s, s], symmetric = TRUE, only.values = TRUE)[["values"]]
+  sum(l)^2 / sum(l^2)
+}, numeric(1))
+rho_unc <- cor(th_rs, Du_rs, method = "spearman")
+rho_cen <- cor(th_rs, Dc_rs, method = "spearman")
+stopifnot(abs(rho_unc) > abs(rho_cen), abs(rho_unc) < 1)   # "largely", not "only"
+
 #' 
 #' The submatrix is **double-centered** before the eigendecomposition. On a raw
 #' all-positive `f` the leading eigenvalue is at least $n\theta$, because the
@@ -538,13 +584,17 @@ D_unc <- sum(l_unc)^2 / sum(l_unc^2)
 #' $\mathbf{1}'\mathbf{f}_S\mathbf{1}/n = n\theta_S$, and for the five selections
 #' here it exceeds $n\theta_S$ by at most
 #' `r signif(100 * (max(lead_ratio) - 1), 2)` %. An uncentered
-#' version of @eq-catalogue-deff would only re-measure $\theta$ under a more expensive name -- a mistake
+#' version of @eq-catalogue-deff would largely re-measure $\theta$ under a more expensive name:
+#' over 300 random subsets of 60 hybrids (seed 3) its rank correlation with $\theta_S$ is
+#' `r fmt(rho_unc, 2)`, against `r fmt(rho_cen, 2)` for the double-centered $D_{\text{eff}}$.
+#' "Largely" and not "only": the rank correlation is not $-1$, and the Rayleigh bound
+#' fixes the leading eigenvalue, not the ratio. It is a mistake
 #' worth naming because it is easy to make and produces a plausible-looking number.
 #' 
 #' The two forms are easy to tell apart. On the random subset of this chapter the package's double-centered
 #' $D_{\text{eff}}$ is `r fmt(D_pkg, 2)` and the uncentered ratio is
 #' `r fmt(D_unc, 2)`, a factor of `r fmt(D_pkg / D_unc, 0)` apart. The `eff_dim` column of the cached redundancy analysis
-#' (@sec-choosing, external data, see above) has mean `r fmt(mean(red[["eff_dim"]]), 2)` and
+#' (@sec-choosing, external data, described in @sec-richness) has mean `r fmt(mean(red[["eff_dim"]]), 2)` and
 #' range `r fmt(min(red[["eff_dim"]]), 2)` to `r fmt(max(red[["eff_dim"]]), 2)`, which is
 #' of the order of the uncentered ratio and not of the package value. That cache's
 #' setting is not recorded (@sec-choosing reads its 12,000 alleles as $2m$ with $m = 6{,}000$
@@ -561,11 +611,14 @@ D_unc <- sum(l_unc)^2 / sum(l_unc^2)
 #' itself (@sec-heterosis); with $d_k$ varying across loci it is the $d$-weighted
 #' version, which `GD_BS` does not fix, so divergence is worth having where it lands on
 #' the dominance loci and worth nothing where it does not. The diversity within each
-#' pool is the fuel for future progress; `run_cycles()` logs `theta_A`, `theta_B`, `GD_T` and `GD_BS` every cycle, and the cached
+#' pool is the part of gene diversity that enters the genic variance among hybrids:
+#' @sec-response-genic derives this for an additive trait, inbred parents and the complete
+#' factorial (the genic variance contains the within-pool part and not the between-pool
+#' part) and says that genic variance is not response. `run_cycles()` logs `theta_A`, `theta_B`, `GD_T` and `GD_BS` every cycle, and the cached
 #' `cycles_*.csv` carry those columns, but @sec-cycles plots only the index, `GD` (which is $GD_T$) and `F_drift`, and
 #' reads the within-pool diversity as $GD_{WS} = GD_T - GD_{BS}$ at cycles 0 and 15 (tabulated) and
 #' checks `theta_A` and `theta_B` against it in every row (an identity, not a result), so this
-#' book states that within-pool diversity is the fuel and does not demonstrate it. The simulated
+#' chapter does not demonstrate that within-pool diversity delivers response. The simulated
 #' index of this chapter has no dominance term, so `GD_BS` below is a component of a
 #' partition and not a heterosis measure. Following @caballero2002, compute molecular coancestry between lines
 #' and weight it by each line's usage among the selected hybrids:
@@ -606,10 +659,13 @@ fmt(gdp, 4)
 #' of @sec-subdivided predicted this, and it is why `GD_WI_hyb`, the heterozygosity
 #' actually carried inside the F1s, is reported separately. And `GD_BS` *rises*
 #' under truncation, from
-#' `r fmt(gd_partition(sels[["random"]], ctx)[["GD_BS"]], 4)` for the random set to
-#' `r fmt(gd_partition(sels[["truncation"]], ctx)[["GD_BS"]], 4)`.
+#' `r fmt(gd_partition(sels[["random"]], ctx)[["GD_BS"]], 4)` for the random set of this
+#' chapter (one subset) to
+#' `r fmt(gd_partition(sels[["truncation"]], ctx)[["GD_BS"]], 4)`. The rise below is
+#' measured from the mean over 300 random subsets, which estimates the random
+#' expectation better than that one subset does.
 #' 
-#' @tbl-catalogue-gdbs-conc compares the three sources. The rise is measured, and the index of this simulation is additive in the two
+#' @tbl-catalogue-gdbs-conc compares three sources. The rise is measured, and the index of this simulation is additive in the two
 #' parents (the chunk below asserts that a regression of the index on the parent lines
 #' has $R^2 = 1$, @sec-simulating-crosses), with no dominance term, so no pair of lines
 #' is complementary beyond the sum of its parents' values and complementarity between
@@ -617,8 +673,9 @@ fmt(gdp, 4)
 #' the same kind of selection: with $\tilde f = (\theta_A + \theta_B)/2$ and
 #' $\bar f = (\theta_A + 2\theta_{AB} + \theta_B)/4$,
 #' $GD_{BS} = \tilde f - \bar f$ (@caballero2002), and concentrating usage inside one
-#' pool raises $\tilde f$ about twice as fast as $\bar f$ at fixed $\mathbf{f}^L$, so
-#' $GD_{BS}$ rises without any change in the lines. Truncation's effective number of
+#' pool raises $\tilde f$ about twice as fast as $\bar f$ at fixed $\mathbf{f}^L$ and fixed
+#' $\theta_{AB}$ (exactly so only at fixed $\theta_{AB}$, which also moves with the usage
+#' weights, as @sec-era-step6 states), so $GD_{BS}$ rises without any change in the lines. Truncation's effective number of
 #' lines (`ne_lines_pool()`) is
 #' `r fmt(ne_lines_pool(sels[["truncation"]], ctx)[["Ne_lines_A"]], 1)` in pool A and
 #' `r fmt(ne_lines_pool(sels[["truncation"]], ctx)[["Ne_lines_B"]], 1)` in pool B,
@@ -627,7 +684,7 @@ fmt(gdp, 4)
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-gdbs-conc
-#| tbl-cap: "Mean $GD_{BS}$ (`gd_partition()`) of subsets of $n$ = 60 hybrids over 300 draws (seed 5), for three sources: random, a random subset of the 625 hybrids; concentration, 60 hybrids drawn at random from the A $\\times$ B crosses of $k_A$ random pool-A lines and $k_B$ random pool-B lines, with no selection on the index and $k_A$, $k_B$ the effective numbers of lines of the truncation selection (`ne_lines_pool()`) rounded up (values in the text); truncation, the top 60 on the index, a single selection and so with no s.e. s_e: s.d. over the 300 draws divided by $\\sqrt{300}$. Teaching scale (25 + 25 lines, 2000 markers, simulation seed 1). Dimensionless, five decimals."
+#| tbl-cap: "Mean $GD_{BS}$ (`gd_partition()`) of subsets of $n$ = 60 hybrids over 300 draws (seed 5), for three sources: random, a random subset of the 625 hybrids; concentration, 60 hybrids drawn at random from the A $\\times$ B crosses of $k_A$ random pool-A lines and $k_B$ random pool-B lines, with no selection on the index and $k_A$, $k_B$ the effective numbers of lines of the truncation selection (`ne_lines_pool()`) rounded up (values in the text); truncation, the top 60 on the index, a single selection and so with no s.e.; s_e: s.d. over the 300 draws divided by $\\sqrt{300}$. Teaching scale (25 + 25 lines, 2000 markers, simulation seed 1). Dimensionless, five decimals."
 # the index is additive in the two parents: no pair-specific term
 fit_add <- lm(ctx[["index"]] ~ factor(ctx[["ped"]]$a) + factor(ctx[["ped"]]$b))
 stopifnot(summary(fit_add)$r.squared > 1 - 1e-10)
@@ -657,10 +714,17 @@ fmt(data.frame(GD_BS = c(random = mean(gdbs_random), concentration = mean(gdbs_c
                s_e = c(sd(gdbs_random), sd(gdbs_conc), NA) / sqrt(R_conc)), 5)
 
 #' 
-#' The share depends on how many lines the comparison arm uses, so it was recomputed
+#' The share depends on how many lines the equal-usage arm uses, so it was recomputed
 #' under two other matching rules (chunk `gdbs-matching`, same seed and 300 draws):
 #' the numbers of distinct lines in the truncation selection, and a rule roughly midway
-#' between the two (the integer part of the mean of the two pairs of counts).
+#' between the two (the integer part of the mean of the two pairs of counts). None of
+#' the three arms reproduces the usage profile of truncation: equal usage over $k_A \times k_B$
+#' lines is less concentrated than the unequal usage of truncation. The control that does
+#' keep that profile is the one of @sec-era-step6, whose twenty-draw version is
+#' @tbl-era-step6-seeds: permute the usage counts of the truncation selection among the lines
+#' of each pool, so that the number of lines used and how unevenly are those of truncation
+#' and only *which* lines is discarded (chunk `gdbs-permutation`, 2000 permutations, seed 41).
+#' @tbl-catalogue-gdbs-shares gives the four shares.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: gdbs-matching
@@ -669,6 +733,14 @@ fmt(data.frame(GD_BS = c(random = mean(gdbs_random), concentration = mean(gdbs_c
 dist_AB <- c(length(unique(ctx[["ped"]]$a[sels[["truncation"]]])),
              length(unique(ctx[["ped"]]$b[sels[["truncation"]]])))
 mid_AB  <- floor((c(kA, kB) + dist_AB) / 2)
+R_gdbs <- mean(gdbs_random); se_R <- sd(gdbs_random) / sqrt(R_conc)
+den_gdbs <- gdbs_trunc - R_gdbs
+# share of the rise (truncation minus random mean) reproduced by a control of mean g_bar
+# and Monte Carlo s.e. se_g; delta method on (g - R)/(T - R) with g and R independent;
+# T is one selection and carries no s.e.
+share_se <- function(g_bar, se_g)
+  c(mean = g_bar, share = (g_bar - R_gdbs) / den_gdbs,
+    se = sqrt((se_g / den_gdbs)^2 + (se_R * (g_bar - gdbs_trunc) / den_gdbs^2)^2))
 share_k <- function(k) {
   stopifnot(prod(k) >= n_sel)
   set.seed(5)
@@ -677,35 +749,92 @@ share_k <- function(k) {
                   ctx[["ped"]]$b %in% sample(lines_B, k[2]))
     gdbs(cand[sample.int(length(cand), n_sel)])
   })
-  (mean(g) - mean(gdbs_random)) / (gdbs_trunc - mean(gdbs_random))
+  share_se(mean(g), sd(g) / sqrt(R_conc))
 }
-share_dist <- share_k(dist_AB); share_mid <- share_k(mid_AB)
-stopifnot(isTRUE(all.equal(share_k(c(kA, kB)), conc_share)))  # same rule, same number
+sh_ceil <- share_k(c(kA, kB)); sh_mid <- share_k(mid_AB); sh_dist <- share_k(dist_AB)
+stopifnot(isTRUE(all.equal(unname(sh_ceil[["share"]]), conc_share)))  # same rule, same number
+
+#' 
+## -----------------------------------------------------------------------------
+#| label: gdbs-permutation
+#| output: false
+# permutation of the usage counts of truncation among the lines of each pool
+# (the control of @sec-era-step6); GD_BS from the usage weights and fL
+w_tr <- line_weights(sels[["truncation"]], ctx)
+iA <- which(ctx[["pool"]] == "A"); iB <- which(ctx[["pool"]] == "B")
+gbs_w <- function(wA, wB) {      # GD_BS = (theta_A + theta_B)/4 - theta_AB/2
+  fL <- ctx[["fL"]]
+  (drop(wA %*% fL %*% wA) + drop(wB %*% fL %*% wB)) / 4 - drop(wA %*% fL %*% wB) / 2
+}
+stopifnot(isTRUE(all.equal(gbs_w(w_tr$A, w_tr$B), gdbs_trunc)))
+n_perm <- 2000
+set.seed(41)
+perm_gdbs <- replicate(n_perm, {
+  wA <- w_tr$A; wA[iA] <- w_tr$A[sample(iA)]
+  wB <- w_tr$B; wB[iB] <- w_tr$B[sample(iB)]
+  gbs_w(wA, wB)
+})
+sh_perm <- share_se(mean(perm_gdbs), sd(perm_gdbs) / sqrt(n_perm))
+z_perm  <- (gdbs_trunc - mean(perm_gdbs)) / sd(perm_gdbs)
+p_perm  <- (1 + sum(abs(perm_gdbs - mean(perm_gdbs)) >= abs(gdbs_trunc - mean(perm_gdbs)))) /
+  (1 + n_perm)
+# the sentences below read: usage profile alone reproduces most of the rise, and truncation
+# is within 2 permutation s.d. of the permutation mean on this draw
+stopifnot(sh_perm[["share"]] > 0.5, abs(z_perm) < 2,
+          sh_perm[["share"]] > sh_ceil[["share"]])
+
+#' 
+## -----------------------------------------------------------------------------
+#| label: tbl-catalogue-gdbs-shares
+#| tbl-cap: "Share of the rise in $GD_{BS}$, from the mean of 300 random subsets of $n$ = 60 (seed 5, the random row of @tbl-catalogue-gdbs-conc) to the truncation selection, reproduced by each control. GD_BS: mean of the control; share_percent: $100\\,(\\text{control} - \\text{random mean})/(\\text{truncation} - \\text{random mean})$; se_percent: its Monte Carlo standard error by the delta method, with the control mean and the random mean independent, from the draws only (the truncation selection is one selection and carries none, and neither does the founder draw). equal usage, three rules: $k_A \\times k_B$ lines drawn at random, $k_A$, $k_B$ the effective numbers of lines of truncation rounded up (ceiling), the integer part of the mean of the ceiling and the distinct counts (mid), the distinct counts (distinct), 300 draws each; permutation: 2000 permutations of the truncation usage counts among the lines of each pool (seed 41). Teaching scale (25 + 25 lines, 2000 markers, simulation seed 1). GD_BS dimensionless, five decimals; percentages, one decimal."
+sh_tab <- rbind(`equal usage, ceiling` = sh_ceil, `equal usage, mid` = sh_mid,
+                `equal usage, distinct` = sh_dist, permutation = sh_perm)
+data.frame(k_A_x_k_B = c(paste(kA, kB, sep = " x "), paste(mid_AB, collapse = " x "),
+                         paste(dist_AB, collapse = " x "), "usage of truncation"),
+           GD_BS = fmt(sh_tab[, "mean"], 5),
+           share_percent = fmt(100 * sh_tab[, "share"], 1),
+           se_percent = fmt(100 * sh_tab[, "se"], 1))
 
 #' 
 #' Result. The mean `GD_BS` of `r R_conc` random subsets of 60 hybrids is
-#' `r fmt(mean(gdbs_random), 4)`; of `r R_conc` subsets of 60 hybrids drawn from
+#' `r fmt(R_gdbs, 4)` (s.e. `r fmt_sci(se_R)`); the truncation selection has
+#' `r fmt(gdbs_trunc, 4)`. Subsets of 60 hybrids drawn from
 #' `r kA` random pool-A lines crossed with `r kB` random pool-B lines, with no
-#' selection on the index, it is `r fmt(mean(gdbs_conc), 4)` (standard error of the mean
-#' `r fmt_sci(sd(gdbs_conc) / sqrt(R_conc))`); the truncation selection has
-#' `r fmt(gdbs_trunc, 4)`. Line concentration alone therefore reproduces
-#' `r fmt(100 * conc_share, 0)` % of the rise from the random mean to truncation under
-#' the rule $k_A \times k_B$ = `r kA` $\times$ `r kB`; with `r mid_AB[1]` $\times$
-#' `r mid_AB[2]` lines the share is `r fmt(100 * share_mid, 0)` %, and with the
-#' `r dist_AB[1]` $\times$ `r dist_AB[2]` distinct lines of the truncation selection
-#' it is `r fmt(100 * share_dist, 0)` %.
-#' Interpretation. The share is not a property of the selection alone: it falls as the
-#' control arm uses more lines. Equal usage over the distinct lines of the truncation
-#' selection is far less concentrated than the truncation's own usage (effective numbers
-#' of lines `r fmt(ne_tr[["Ne_lines_A"]], 1)` and `r fmt(ne_tr[["Ne_lines_B"]], 1)`),
-#' so that rule is a less matched control, and the `r fmt(100 * share_dist, 0)` % is read
-#' as the result of that mismatch, not as a counter-result; which of the three rules is the right control was not settled here. Under the matched
-#' rule most of the rise is the usage-concentration effect of the algebra
-#' of @sec-era-step6, and none of it needs a heterosis reading. What is not isolated is the
-#' remainder, which could be selection on the index favouring lines that are also more
-#' divergent, or the unequal usage of truncation against the equal usage here; this is
-#' one founder draw and one subset size, and the comparison was not run at another
-#' scale.
+#' selection on the index, have `r fmt(mean(gdbs_conc), 4)` (s.e.
+#' `r fmt_sci(sd(gdbs_conc) / sqrt(R_conc))`): line concentration alone with equal usage
+#' reproduces `r fmt(100 * sh_ceil[["share"]], 0)` % (s.e. `r fmt(100 * sh_ceil[["se"]], 1)` %)
+#' of the rise from the random mean to truncation under the rule $k_A \times k_B$ =
+#' `r kA` $\times$ `r kB`; with `r mid_AB[1]` $\times$ `r mid_AB[2]` lines the share is
+#' `r fmt(100 * sh_mid[["share"]], 0)` % (s.e. `r fmt(100 * sh_mid[["se"]], 1)` %), and with
+#' the `r dist_AB[1]` $\times$ `r dist_AB[2]` distinct lines of the truncation selection it is
+#' `r fmt(100 * sh_dist[["share"]], 0)` % (s.e. `r fmt(100 * sh_dist[["se"]], 1)` %). The
+#' 2000 permutations of the usage counts of truncation have mean `GD_BS`
+#' `r fmt(mean(perm_gdbs), 4)` and s.d. `r fmt(sd(perm_gdbs), 5)`, which reproduces
+#' `r fmt(100 * sh_perm[["share"]], 0)` % (s.e. `r fmt(100 * sh_perm[["se"]], 1)` %) of the
+#' rise; the truncation selection lies `r fmt(z_perm, 1)` permutation s.d. above the
+#' permutation mean (two-sided permutation $p$ = `r fmt(p_perm, 2)`).
+#' 
+#' Interpretation. The share from the equal-usage arm is not a property of the selection
+#' alone: it falls as the arm uses more lines, because equal usage over the distinct lines of
+#' the truncation selection is far less concentrated than the truncation's own usage
+#' (effective numbers of lines `r fmt(ne_tr[["Ne_lines_A"]], 1)` and
+#' `r fmt(ne_tr[["Ne_lines_B"]], 1)`). Those arms therefore measure the effect of a less
+#' concentrated usage than truncation's, and the three shares are read as the sensitivity of
+#' the share to the number of lines used, not as the control. The permutation keeps
+#' the usage profile of truncation, and on this draw it reproduces
+#' `r fmt(100 * sh_perm[["share"]], 0)` % of the rise; the remaining
+#' `r fmt(100 * (1 - sh_perm[["share"]]), 0)` % is not distinguishable from permutation noise
+#' on this draw ($z$ = `r fmt(z_perm, 1)`), which does not show that which lines are used
+#' contributes nothing. This agrees with @tbl-era-step6-seeds, where the same permutation over
+#' twenty founder draws gives for truncation "mostly the concentration of usage, with a
+#' smaller contribution of which lines are concentrated on" that those twenty draws do not
+#' size (@sec-era-step6). The rise therefore needs no heterosis reading (the index is additive in
+#' the parents, asserted above) and is mostly the usage-concentration effect of the algebra of
+#' @sec-era-step6. What limits it: what is not isolated is the remainder, which could be
+#' selection on the index favouring lines that are also more divergent; this is one founder
+#' draw, one subset size and one selector, the permutation keeps the usage counts of
+#' truncation, which is not a model of how a programme would concentrate usage, and the
+#' comparison was not run at another scale.
 #' 
 #' ::: {.callout-note}
 #' ## Global $\theta$ does not say which pool was eroded
@@ -765,7 +894,7 @@ fmt(t(sapply(sels, ne_lines_pool, ctx = ctx)), 2)
 #' crosses at locus $k$ is $H_{T,k} + D_{G,k}$, and since $H_{T,k} = H_{S,k} + D_{G,k}$
 #' it is also
 #' 
-#' $$p_{Ak} + p_{Bk} - 2p_{Ak}p_{Bk} \;=\; H_{T,k} + D_{G,k} \;=\; H_{S,k} + 2D_{G,k}.$$ {#eq-catalogue-het-hs-dg}
+#' $$p_{Ak} + p_{Bk} - 2p_{Ak}p_{Bk} = H_{T,k} + D_{G,k} = H_{S,k} + 2D_{G,k}.$$ {#eq-catalogue-het-hs-dg}
 #' 
 #' The shared term of @eq-het-split is $H_{T,k}$, not $H_{S,k}$: it already contains
 #' one $D_{G,k}$. With $d_k \equiv 1$ the expected heterosis, averaged over loci, is
@@ -791,7 +920,10 @@ fmt(t(sapply(sels, ne_lines_pool, ctx = ctx)), 2)
 #' @lopezcortegano2019 run $\lambda = 1$ mainly and also $\lambda = 0$, $0.5$ and
 #' $1000$ (p. 3); they take $0.5$ from Bennewitz and Meuwissen (2006), as a value
 #' suggested to maximise the total genetic variance of a hypothetical quantitative
-#' trait (as reported there; that paper was not read here). The weight $1/2$ is also the
+#' trait (as reported there, p. 3). That reference is second-hand here: the paper was
+#' not read, and a Crossref search for it returned no verifiable record (the reference
+#' list of @lopezcortegano2019 gives a title beginning "Breed conservation priorities" in
+#' a volume edited by K. Oldenbroek), so it has no entry in the bibliography. The weight $1/2$ is also the
 #' $\lambda_d$ of flat dominance, in the same form $D_G + \lambda H_S$, but the two
 #' arguments differ (the variance of a quantitative trait there, the expected
 #' heterozygosity of the F1 here) and whether they are related is not examined.
@@ -876,25 +1008,25 @@ fmt(cbind(lambda_d_flat = lam_flat[, "lambda_d"], lambda_d_gamma = lam_var[, "la
 #' 
 #' ## The correct baseline {#sec-baseline}
 #' 
-#' ### Why not compare against the whole population
+#' ### Why not compare against the whole candidate set
 #' 
 #' The natural comparison -- coancestry of the selected set against that of the
-#' whole population -- is **biased by construction**. Applying @eq-catalogue-split
+#' whole candidate set -- is **biased by construction**. Applying @eq-catalogue-split
 #' to both:
 #' 
 #' $$\mathbb{E}[\theta_S] - \theta_N
 #'   = \left(\frac{1}{n} - \frac{1}{N}\right)\left(\bar f_d - \bar f_o\right) > 0,$$ {#eq-catalogue-bias}
 #' 
-#' where $\theta_N$ is @eq-catalogue-theta with $S$ the whole population of $N$
+#' where $\theta_N$ is @eq-catalogue-theta with $S$ the whole candidate set of $N$
 #' candidates, the expectation is over random subsets $S$ of size $n$ drawn without
-#' replacement, and $\bar f_d$, $\bar f_o$ are the population's diagonal and
+#' replacement, and $\bar f_d$, $\bar f_o$ are the candidate set's diagonal and
 #' off-diagonal means; the inequality holds since $\bar f_d > \bar f_o$ whenever
 #' individuals are not clones. For a given, non-random $S$ the means of @eq-catalogue-split are
 #' the set's own and the difference can take either sign: the max-diversity greedy
 #' of this chapter has $\theta_S =$
 #' `r fmt(theta_group(sels[["greedy_div"]], ctx), 5)` against
 #' $\theta_N =$ `r fmt(theta_group(seq_len(ctx[["N"]]), ctx), 5)`. A **random**
-#' sample already looks less diverse than the population it came from, with no
+#' sample already looks less diverse than the candidate set it came from, with no
 #' selection whatsoever. The bias is pure sampling and grows as the sample shrinks. @tbl-catalogue-bias
 #' compares the prediction with the mean of 400 random subsets.
 #' 
@@ -920,7 +1052,7 @@ data.frame(quantity = c("predicted", "observed", "mc_se"),
 #' of the mean over 400 subsets, and the chunk asserts that it stays within 4.
 #' 
 #' Note also that the **off-diagonal** mean of a random subset *is* an unbiased
-#' estimator of the population's off-diagonal mean. So the metric many programmes
+#' estimator of the candidate set's off-diagonal mean. So the metric many programmes
 #' already use is free of this particular bias -- but it is not $\theta_S$. By
 #' @eq-catalogue-split it omits the term $\bar f_d/n$, the part of the set's coancestry that
 #' depends on $n$ and is real when the set is used as a crossing pool, so
@@ -932,26 +1064,26 @@ data.frame(quantity = c("predicted", "observed", "mc_se"),
 #' The "0 % loss" reference is the **distribution of random subsets of the same
 #' size**:
 #' 
-#' $$\alpha \;=\; \frac{GD_{\text{ref}} - GD_S}{GD_{\text{ref}}}.$$ {#eq-catalogue-alpha}
+#' $$\alpha = \frac{GD_{\text{ref}} - GD_S}{GD_{\text{ref}}}.$$ {#eq-catalogue-alpha}
 #' 
 #' Here $GD_{\text{ref}}$ (`gd_ref` in the code) is the mean $GD$ of random subsets of
 #' size $n$.
 #' $\alpha = 0$ means "as diverse as a random sample of the same size";
 #' $\alpha < 0$ means more diverse than chance. Resampling also delivers the
 #' standard deviation, and hence a z-score for any strategy. @tbl-catalogue-gd-baseline
-#' gives the baseline of this chapter's pool.
+#' gives the baseline of this chapter's candidate set.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-gd-baseline
-#| tbl-cap: "The baseline $GD_{\\text{ref}}$ of this chapter's pool, from `null_distribution()` with `B` = 2000 random subsets of $n$ = 60 (seed 7) of the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1). GD_population: $GD$ of all 625 hybrids; GD_ref: mean $GD$ of the subsets; sd: their s.d.; gap_se: sd divided by $\\sqrt{2000}$, the Monte Carlo standard error of GD_ref; apparent_loss_percent_if_wrong_baseline: $100(\\text{GD\\_population} - \\text{GD\\_ref})/\\text{GD\\_population}$, in percent. Dimensionless except the last row, in percent; five significant digits."
-# B = 2000 cheap and B_full = 1000 full draws, seed 7: the null of @sec-genomic-era
-null <- null_distribution(ctx, n_sel, B = 2000, B_full = 1000)
+#| tbl-cap: "The baseline $GD_{\\text{ref}}$ of this chapter's candidate set, from `null_distribution()` with `B` = 2000 random subsets of $n$ = 60 (seed 7) of the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1). GD_candidates: $GD$ of all 625 hybrids; GD_ref: mean $GD$ of the subsets; sd: their s.d.; gap_se: sd divided by $\\sqrt{2000}$, the Monte Carlo standard error of GD_ref; apparent_loss_percent_if_wrong_baseline: $100(\\text{GD\\_candidates} - \\text{GD\\_ref})/\\text{GD\\_candidates}$, in percent. Dimensionless except the last row, in percent; five significant digits."
+# B = 2000 cheap and B_full = 1000 full draws, seed 7 (stated, not the default): the null of @sec-genomic-era
+null <- null_distribution(ctx, n_sel, B = 2000, B_full = 1000, seed = 7)
 # the null and the caps stated in the captions of this chapter
 stopifnot(book_cfg$seed == 1, book_cfg$n_pool_A == 25, book_cfg$n_pool_B == 25,
           nrow(null$cheap) == 2000, nrow(null$full) == 1000,
           max_line_use(sels[["trunc_cap"]], ctx) == 4)
 gd_pop <- gene_diversity(seq_len(ctx[["N"]]), ctx)
-gdb <- c(GD_population = gd_pop,
+gdb <- c(GD_candidates = gd_pop,
          GD_ref        = null$gd_ref,
          sd            = null$gd_sd,
          gap_se        = null$gd_sd / sqrt(nrow(null$cheap)),
@@ -961,7 +1093,7 @@ data.frame(quantity = names(gdb), value = formatC(gdb, digits = 5, format = "g")
 
 #' 
 #' The last row of @tbl-catalogue-gd-baseline is what a programme would report as a diversity loss, in percent, if it
-#' compared against the full pool. It is entirely a sampling artefact, and it is the
+#' compared against the full candidate set. It is entirely a sampling artefact, and it is the
 #' quantity that @tbl-gd-baseline of @sec-simulating-crosses measures on its own subsets,
 #' whose percentage differs from this one by the draw of the subsets. `gap_se` is the
 #' Monte Carlo standard error of $GD_{\text{ref}}$, the s.d. of the subsets divided by the square
@@ -994,41 +1126,98 @@ fmt(data.frame(alpha = sapply(sels, alpha_loss, ctx = ctx, gd_ref = null$gd_ref)
 attainable <- alpha_loss(sel_truncation(ctx, n_sel), ctx, null$gd_ref)
 
 #' 
+## -----------------------------------------------------------------------------
+#| label: alpha-draws
+#| output: false
+# the attainable alpha over founder draws; the unit of replication is the draw.
+# Each draw has its own null (300 cheap subsets, seed 7); the capped truncation is kept
+# for the constraint test at the end of the chapter.
+alpha_draws <- t(vapply(1:40, function(sd_) {
+  cx <- simulate_data(utils::modifyList(book_cfg, list(seed = sd_)))
+  nl <- null_distribution(cx, n_sel, B = 300, B_full = 10, seed = 7)
+  c(alpha_trunc = alpha_loss(sel_truncation(cx, n_sel), cx, nl[["gd_ref"]]),
+    alpha_cap   = alpha_loss(sel_truncation_cap(cx, n_sel), cx, nl[["gd_ref"]]),
+    cv_gd       = nl[["gd_sd"]] / nl[["gd_ref"]])
+}, numeric(3)))
+n_bind <- sum(alpha_draws[, "alpha_trunc"] >= 0.05)
+# draw 1 is the draw of this chapter; its alpha here is against a 300-subset null, the
+# alpha above against the 2000-subset null of the baseline table
+stopifnot(nrow(alpha_draws) == 40, attainable < 0.05,
+          abs(alpha_draws[1, "alpha_trunc"] - attainable) < 0.002)
+
+#' 
 #' At this book's teaching scale (25 + 25 lines, 2000 markers, $n =$ `r n_sel`)
-#' truncation reaches $\alpha =$ `r fmt(100 * attainable, 2)` %, so a 5 % limit
-#' would `r if (attainable < 0.05) "be inoperative" else "bind"`. The value at the
+#' truncation reaches $\alpha =$ `r fmt(100 * attainable, 2)` % on the founder draw of this
+#' chapter (simulation seed 1), which is one draw. Over 40 founder draws (data seeds 1 to 40,
+#' each against its own null of 300 random subsets, seed 7) the $\alpha$ of truncation
+#' ranges from `r sprintf("%.2f", 100 * min(alpha_draws[, "alpha_trunc"]))` % to
+#' `r sprintf("%.2f", 100 * max(alpha_draws[, "alpha_trunc"]))` % (median
+#' `r sprintf("%.2f", 100 * median(alpha_draws[, "alpha_trunc"]))` %) and is at least 5 % on
+#' `r n_bind` of the 40, so a 5 % limit would be inoperative on `r 40 - n_bind` of the draws
+#' and bind on `r n_bind`: whether it restricts anything depends on the draw. The value at the
 #' package's production scale (71 + 71 lines, 25000 markers, as in A8 of
 #' @sec-era-programme) and at the `sim_config` default (50 + 50 lines, 5000 markers) is
-#' not computed in this chapter, and this one does not transfer to either. The correct
+#' not computed in this chapter, and these teaching-scale values do not transfer to either. The correct
 #' procedure is to trace the $\alpha$-versus-gain frontier and set the budget on it
 #' (@sec-ocs finds no sharp knee on its dataset, and leaves the point to the programme):
 #' @sec-ocs shows the frontier of the greedy over the merit weight and
 #' @sec-combinatorial gives the recipe.
 #' 
-#' ## Every metric against the null {#sec-catalogue-null}
+#' ## Reading the metrics against the null {#sec-catalogue-null}
 #' 
-#' A metric without a baseline says nothing. The z-score of each metric against the
-#' random-subset null is how this book reports all of them (@tbl-catalogue-z).
+#' A metric without a baseline says nothing. The z-score of a metric against the
+#' random-subset null is how this book reports a metric's distance from random sampling;
+#' @tbl-catalogue-z gives it for eight of the metrics of this chapter: `GD`, `Ns`,
+#' `Ne_parents`, `F_hom`, `F_drift`, `alleles_lost`, `ENE` and `ANE`. The other metrics of
+#' this chapter are not read against the null here: the off-diagonal mean, $A_{\text{ret}}$,
+#' $D_{\text{eff}}$, $\theta_A$, $\theta_B$, $\theta_{AB}$, $GD_{BS}$ and `GD_WI_hyb`. The
+#' null of @sec-genomic-era is the same object and reads `cov_diag` and `rare_retained` (@tbl-era-signature-z) and
+#' $GD_{BS}$, $F_{hom}$ and the realised F1 heterozygosity (@tbl-era-hom-two-levels-null)
+#' against it. The absence of a metric from
+#' @tbl-catalogue-z says only that this chapter does not report its $z$.
 #' 
 ## -----------------------------------------------------------------------------
 #| label: tbl-catalogue-z
-#| tbl-cap: "z-score of each metric for each selection against the random-subset null of `null_distribution()`: (value $-$ mean over 1000 random subsets of the same size) / s.d. over those subsets, from `discriminatory_power()` with `null_distribution(ctx, 60, B = 2000, B_full = 1000, seed = 7)`, the null of @tbl-era-signature-z; the 1000 full draws depend on `B` because the cheap draws consume the random stream first. Five selections of $n$ = 60 from the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1): random, a random subset (seed 42); trunc_cap, truncation on the index with each line used at most 4 times; greedy_w, greedy on index and coancestry with index weight $\\omega$ = 0.001 (argument `w` of `sel_greedy()`); greedy_div, greedy on coancestry alone ($\\omega$ = 0); truncation, the top 60 on the index. GD: gene diversity (@eq-hp-gd); Ns: status number (@eq-catalogue-ns); Ne_parents: @eq-catalogue-ne-par; F_hom, F_drift: the homozygosity and drift lenses of @sec-genomic-era; alleles_lost: @eq-catalogue-alleles-lost; ENE, ANE: @eq-catalogue-ene-ane. One decimal; the text gives the Monte Carlo error of the truncation z on GD and F_drift and the relative error that applies to each z."
+#| tbl-cap: "z-score of eight metrics for each selection against the random-subset null of `null_distribution()`: (value $-$ mean over 1000 random subsets of the same size) / s.d. over those subsets, from `discriminatory_power()` with `null_distribution(ctx, 60, B = 2000, B_full = 1000, seed = 7)`, the null of @tbl-era-signature-z; the 1000 full draws depend on `B` because the cheap draws consume the random stream first. Five selections of $n$ = 60 from the $N$ = 625 hybrids of the teaching scale (25 + 25 lines, 2000 markers, simulation seed 1): random, a random subset (seed 42); trunc_cap, truncation on the index with each line used at most 4 times; greedy_w, greedy on index and coancestry with index weight $\\omega$ = 0.001 (argument `w` of `sel_greedy()`); greedy_div, greedy on coancestry alone ($\\omega$ = 0); truncation, the top 60 on the index. GD: gene diversity (@eq-hp-gd); Ns: status number (@eq-catalogue-ns); Ne_parents: @eq-catalogue-ne-par; F_hom, F_drift: the homozygosity and drift lenses of @sec-genomic-era; alleles_lost: @eq-catalogue-alleles-lost; ENE, ANE: @eq-catalogue-ene-ane. One decimal; the text gives the Monte Carlo error of the truncation z on GD and F_drift and the relative error that applies to each z. A z is a distance from random subsets in units of their own spread; it is not the size of a loss."
 tab <- evaluate(sels, ctx, null$gd_ref)
 zt <- discriminatory_power(tab, null)
 # relative s.e. of a sample s.d. from B_full draws, normal approximation
 rel_se_sd <- 1 / sqrt(2 * (nrow(null[["full"]]) - 1))
+# coefficients of variation of the null, read in the text
+cv_null <- sapply(c("theta", "Ne_parents"), function(v)
+  sd(null[["full"]][, v]) / mean(null[["full"]][, v]))
+stopifnot(cv_null[["theta"]] < cv_null[["Ne_parents"]],
+          abs(zt["truncation", "GD"]) > abs(zt["truncation", "Ne_parents"]))
+# change in theta of truncation against the two baselines used in the paragraph below:
+# the chapter's own random subset (seed 42) and the mean of the full-draw null
+th_trunc   <- theta_group(sels[["truncation"]], ctx)
+chg_random <- th_trunc / theta_group(sels[["random"]], ctx) - 1
+chg_null   <- th_trunc / mean(null[["full"]][, "theta"]) - 1
+stopifnot(chg_random > 0, chg_null > 0,
+          abs(chg_null / cv_null[["theta"]] - abs(zt["truncation", "GD"])) < 0.05)
 fmt(as.data.frame(zt[
   , c("GD", "Ns", "Ne_parents", "F_hom", "F_drift", "alleles_lost", "ENE", "ANE")]), 1)
 
 #' 
 #' Read the rows against each other. Truncation is at $z =$
 #' `r fmt(zt["truncation", "F_drift"], 1)` on `F_drift` against
-#' `r fmt(zt["truncation", "GD"], 1)` on `GD`: the lens the constraint does not pin
-#' (@sec-genomic-era) separates it from random subsets more strongly than the lens
+#' `r fmt(zt["truncation", "GD"], 1)` on `GD`: the lens the constraint does not pin (@sec-genomic-era)
+#' separates it from random subsets more strongly than the lens
 #' it does, on this founder draw. The capped truncation shows another pattern: $z =$
 #' `r fmt(zt["trunc_cap", "GD"], 1)` on `GD`, while `ANE` is at
 #' `r fmt(zt["trunc_cap", "ANE"], 1)` and `alleles_lost` at
 #' `r fmt(zt["trunc_cap", "alleles_lost"], 1)`.
+#' 
+#' A $z$ compares a selection with random subsets of the same size in units of their own
+#' spread, so it is large wherever that spread is small. Over the
+#' `r nrow(null[["full"]])` full draws of the null the coefficient of variation is
+#' `r fmt(cv_null[["theta"]], 4)` for $\theta$ and `r fmt(cv_null[["Ne_parents"]], 3)` for
+#' $N_{e,\text{par}}$, which is why, on this draw, truncation's change in $\theta$ is large in null s.d. of `GD`.
+#' Two baselines are involved and they are not the same number. Against the chapter's single random subset (seed 42, as in @sec-catalogue-neparents) truncation's change in $\theta$ is +`r fmt(100 * chg_random, 2)` %. Against the mean of the `r nrow(null[["full"]])` full null draws it is +`r fmt(100 * chg_null, 2)` %, and that relative change is `r fmt(chg_null / cv_null[["theta"]], 1)` times the null coefficient of variation of $\theta$, which is the $|z|$ of `GD` in @tbl-catalogue-z (`r fmt(abs(zt["truncation", "GD"]), 1)`) because `discriminatory_power()` centres on the null mean and divides by the null s.d., and $GD = 1 - \theta$. The +`r fmt(100 * chg_random, 2)` % against one subset is therefore not the quantity the $z$ measures. For $N_{e,\text{par}}$ the $|z|$ is
+#' `r fmt(abs(zt["truncation", "Ne_parents"]), 1)` null s.d. for its far larger
+#' change in $N_{e,\text{par}}$. A $z$ therefore says how detectable a selection is against random
+#' sampling; it neither sizes a loss, which is $\alpha$ (@eq-catalogue-alpha), nor says
+#' anything about gain.
 #' 
 #' Each $z$ divides by a standard deviation estimated from
 #' `r nrow(null[["full"]])` random subsets (`B_full`). If the null distribution is
@@ -1060,25 +1249,69 @@ fmt(rbind(min = apply(seed_z, 2, min), median = apply(seed_z, 2, stats::median),
           max = apply(seed_z, 2, max)), 2)
 
 #' 
+## -----------------------------------------------------------------------------
+#| label: seedz-counts
+#| output: false
+# counts read in the text below; z < -2 is the loss side of |z| > 2
+n_gd_abs  <- sum(abs(seed_z[, "GD_cap"]) > 2)
+n_gd_loss <- sum(seed_z[, "GD_cap"] < -2)
+stopifnot(n_gd_abs == n_gd_loss)       # every draw beyond 2 null s.d. is a loss, none a gain
+ci_gd_loss <- binom.test(n_gd_loss, 20)[["conf.int"]]    # exact (Clopper-Pearson) 95 %
+stopifnot(sum(seed_z[, "ANE_cap"] > 2) == 20)
+# alpha of the capped truncation, 40 draws (chunk alpha-draws); z = -2 against the null cv
+a_cap <- alpha_draws[, "alpha_cap"]; cv_draws <- alpha_draws[, "cv_gd"]
+stopifnot(all(a_cap < 0.01))           # the sentence below reads "below 1 % on all 40"
+# Monte Carlo error of one alpha: GD_ref is a mean of 300 random subsets, so its s.e. is
+# sd/sqrt(300) and, to first order, alpha = 1 - GD/GD_ref moves by cv/sqrt(300) (delta
+# method, GD of the selection held fixed; computed from the live cv of each draw, not measured
+# by repeating the null)
+mc_alpha <- cv_draws / sqrt(300)
+
+#' 
 #' Result. Over the twenty draws the $z$ of the capped truncation on `GD` ranges from
 #' `r fmt(min(seed_z[, "GD_cap"]), 2)` to `r fmt(max(seed_z[, "GD_cap"]), 2)`
 #' (median `r fmt(median(seed_z[, "GD_cap"]), 2)`) and exceeds 2 in absolute value on
-#' `r sum(abs(seed_z[, "GD_cap"]) > 2)` of 20; its $z$ on `ANE` ranges from
+#' `r n_gd_abs` of 20, every one of them a loss ($z < -2$), so the one-sided count is the
+#' same; as a proportion of draws, exact 95 % interval
+#' `r fmt(ci_gd_loss[1], 2)` to `r fmt(ci_gd_loss[2], 2)`. Its $z$ on `ANE` ranges from
 #' `r fmt(min(seed_z[, "ANE_cap"]), 1)` to `r fmt(max(seed_z[, "ANE_cap"]), 1)` and
 #' exceeds 2 on `r sum(seed_z[, "ANE_cap"] > 2)` of 20. For the truncation on the
 #' index, $|z|$ of `F_drift` exceeds $|z|$ of `GD` on
 #' `r sum(abs(seed_z[, "Fdrift_trunc"]) > abs(seed_z[, "GD_trunc"]))` of 20 draws and
 #' $|z|$ of `Ne_parents` is below $|z|$ of `GD` on
-#' `r sum(abs(seed_z[, "Ne_trunc"]) < abs(seed_z[, "GD_trunc"]))` of 20.
+#' `r sum(abs(seed_z[, "Ne_trunc"]) < abs(seed_z[, "GD_trunc"]))` of 20. On $\alpha$
+#' (@eq-catalogue-alpha), the quantity the constraint acts on, the capped truncation has
+#' $\alpha$ from `r fmt(100 * min(a_cap), 2)` % to `r fmt(100 * max(a_cap), 2)` % (median
+#' `r fmt(100 * median(a_cap), 2)` %) over the 40 draws of chunk `alpha-draws`, below 1 % on
+#' `r sum(a_cap < 0.01)` of the 40 and never near the 5 % of the example in
+#' @sec-baseline; the s.d. of `GD` among random subsets is
+#' `r fmt(100 * min(cv_draws), 2)` % to `r fmt(100 * max(cv_draws), 2)` % of $GD_{\text{ref}}$
+#' on those draws.
 #' 
-#' Interpretation. The capped truncation is far from the random subsets on `ANE` on
-#' every draw, and on `GD` its distance is small relative to that, but $|z|$ exceeds 2 on
-#' `r sum(abs(seed_z[, "GD_cap"]) > 2)` of 20 draws. That a constraint on `GD` alone
-#' would not flag it holds on the draw of @tbl-catalogue-z, where $z =$
-#' `r fmt(zt["trunc_cap", "GD"], 1)`, and on `r sum(abs(seed_z[, "GD_cap"]) <= 2)` of 20
-#' draws at $|z| \le 2$; it fails on the rest. The robust statement is the contrast in
-#' magnitude between `GD` and `ANE`. What limits it is the unit of replication, the
-#' founder draw (20 here), the one subset size (60), the one scale (25 + 25 lines, 2000
-#' markers) and the smaller null (300 full draws, so each $z$ here is noisier than one
-#' of @tbl-catalogue-z). That contrast between lenses is what @sec-choosing turns into a
-#' recommendation.
+#' Interpretation. The two quantities answer different questions. $z$ says how far the
+#' capped truncation lies from random subsets of the same size in units of their spread;
+#' the loss side of it is the count above, `r n_gd_loss` of 20 draws at $z < -2$. The
+#' constraint of this book is one-sided and acts on $\alpha$ against a budget
+#' $\alpha_{\max}$, not on $z$. On $\alpha$ the capped truncation stays below 1 % on every
+#' one of the 40 draws, so a budget of 1 % or more, the 5 % of @sec-baseline included, would
+#' not flag it on any of them, whatever its $z$. The 1 % is exploratory: it was read off after
+#' the maximum (`r fmt(100 * max(a_cap), 2)` %) was seen, and is that maximum rounded up, not
+#' a budget fixed beforehand. Each $\alpha$ also carries the Monte Carlo error of its own
+#' 300-subset null, about $CV/\sqrt{300}$ = `r fmt(100 * median(mc_alpha), 2)` percentage
+#' points at the median draw and `r fmt(100 * max(mc_alpha), 2)` at the largest (first-order
+#' value from the live $CV$ of each draw, not measured by repeating the null), small against
+#' the 1 % but of the order of the smallest $\alpha$ of the 40 (`r fmt(100 * min(a_cap), 2)` %), whose sign it could change. The two statements are compatible because
+#' the spread of `GD` among random subsets is small (the coefficients of variation after @tbl-catalogue-z): $z = -2$ corresponds to an
+#' $\alpha$ of about twice that coefficient of variation, `r fmt(100 * 2 * median(cv_draws), 2)` %
+#' at the median. So "a constraint on `GD` alone would not flag the capped truncation" holds
+#' for a budget on $\alpha$ of the size this chapter discusses, on these 40 draws, and fails
+#' for a threshold at $z = -2$ on `r n_gd_loss` of 20 draws. The contrast in magnitude
+#' between `GD` and `ANE` is the stable statement (`ANE` beyond 2 null s.d. on
+#' `r sum(seed_z[, "ANE_cap"] > 2)` of 20 draws), and it is a statement about detectability
+#' against random sampling: it does not size what the loss of representativeness costs in
+#' gain, which this chapter does not measure. What limits it is the unit of replication, the
+#' founder draw (20 for $z$, 40 for $\alpha$), the one subset size (60), the one scale
+#' (25 + 25 lines, 2000 markers) and the smaller nulls (300 full draws for the $z$ here, so
+#' each is noisier than one of @tbl-catalogue-z; 300 random subsets for the $\alpha$ of each
+#' draw). That contrast between lenses is what @sec-choosing turns into a recommendation,
+#' and it inherits this limit.

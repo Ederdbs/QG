@@ -20,11 +20,13 @@ A scalar.
 }
 \description{
 From the crossing plan alone:
-`theta_pool = w' fL w + (1 / D) (1 - sum_c (n_c / D) (1 + f_c) / 2)`,
-where `w` is the parent-usage weight vector, `n_c` the lines of cross `c`,
-`D = sum(n_c)` and `f_c` the coancestry of the two parents of cross `c`
-(the mean is weighted by `n_c / D`, equal weights only when `n_c` is constant). The second term is the self-coancestry correction;
-dropping it biases `theta` downward by `O(1 / D)`.
+`theta_S = w' fL w + (1 / n_DH) (1 - sum_c (n_c / n_DH) (1 + f_c) / 2)`,
+where `w` is the parent-usage weight vector (`w_a = k_a / (2 n_DH)`), `n_c`
+the lines of cross `c`, `n_DH = sum(n_c)` (`D` in the code) and `f_c` the
+coancestry of the two parents of cross `c` (the mean is weighted by
+`n_c / n_DH`, equal weights only when `n_c` is constant). The second term is
+the self-coancestry correction; dropping it biases `theta` downward by
+`O(1 / n_DH)`.
 }
 \details{
 The consequence is that the diversity of the DH pool is a quadratic form in

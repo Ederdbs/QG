@@ -1,7 +1,9 @@
 # Diversity metrics. All share the signature f(idx, ctx) -> scalar.
 # The coancestry-based metrics operate on the molecular coancestry `ctx[["f"]]`,
-# never on centered G. theta_from_freq(), he_nei() and freq_metrics() read
-# colMeans(X[idx, ]) instead; freq_metrics() also uses the frozen base `ctx[["p0"]]`.
+# never on centered G. The frequency-based ones -- theta_from_freq(), he_nei(),
+# alleles_lost(), gst() and freq_metrics() -- read colMeans(X[idx, ]) instead
+# (gst() also over the complement); alleles_lost() reads `ctx$maf_pop`, and
+# freq_metrics() also reads the frozen base `ctx[["p0"]]`.
 
 # --- Core --------------------------------------------------------------------
 
@@ -131,9 +133,10 @@ theta_pools <- function(idx, ctx) {
 #' `GD_T = GD_WI + GD_BI + GD_BS`, with `F_ST = GD_BS / GD_T`.
 #'
 #' Subpopulations are the two heterotic pools, weighted by the line usage the
-#' selection induces. `GD_BS` is the between-pool divergence -- the heterosis
-#' engine, the one component that must be *preserved* rather than minimised.
-#' With inbred parent lines `GD_WI` is 0 by construction (all diversity is
+#' selection induces. `GD_BS` is the between-pool divergence. It is monitored,
+#' not minimised and not a target: with flat dominance it is the divergence
+#' term of expected heterosis, and under neutral divergence a gain in `GD_BS`
+#' is paid for out of `GD_T` (see the heterosis chapter of the book). With inbred parent lines `GD_WI` is 0 by construction (all diversity is
 #' `BI + BS`); the hybrid-level `GD_WI_hyb` is the component that carries signal
 #' and it needs no `fL`, so it is always returned.
 #'
@@ -198,8 +201,11 @@ alleles_lost <- function(idx, ctx, maf = 0.05) {
 #'
 #' Returns the two lenses of Meuwissen et al. (2020): `F_hom` sees
 #' heterozygosity lost, `F_drift` sees allele-frequency change. Constraining
-#' theta (their `G_0.5` scheme) pins `F_hom` and leaves `F_drift` free -- that is
-#' the unmonitored bill. `cov_diag` is exactly the gap between them (their
+#' theta (their `G_0.5` scheme) fixes `mean(p^2 + q^2)` over the managed panel,
+#' the unweighted expected homozygosity, and with it the unweighted
+#' `He = 1 - mean(p^2 + q^2)`. It does not fix `F_hom`, which weights each marker
+#' by `1 / (p0 q0)`, and it leaves `F_drift` free -- that is the unmonitored
+#' bill. `cov_diag` is exactly the gap between them (their
 #' Eq. 3). Both are anchored on `ctx$p0`, the frozen candidate-pool
 #' frequencies; never recompute a base per scenario.
 #'

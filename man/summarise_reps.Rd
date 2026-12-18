@@ -11,7 +11,9 @@ summarise_reps(A, opt, k)
 
 \item{opt}{Options, see [mabc_opt].}
 
-\item{k}{Number of genes, used for the drag ceiling `drag_per_gene * k`.}
+\item{k}{Number of genes, used for the pooled drag ceiling
+`drag_per_gene * k` on the summed drag (`p_drag`, `p_both`); no per-gene
+maximum is computed.}
 }
 \value{
 A one-row data.frame.

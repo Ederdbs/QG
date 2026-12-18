@@ -21,24 +21,26 @@ an additive + dominance trait per `cfg$n_traits`. Dominance is what makes
 testcross selection meaningful -- see `05b-heterosis-dominance`.
 }
 \details{
-`cfg$seed` does **not** make this function reproducible, and the `set.seed()`
+`cfg$seed` does **not** make the founders reproducible, and the `set.seed()`
 below is easy to misread as a promise that it does. `AlphaSimR::runMacs2()`
 hands the coalescent off to MaCS with a seed drawn from R's stream
 (`sample.int(1e8, 1)` per chromosome), but the MaCS output is not a
-deterministic function of that seed: two calls with the same `cfg` return
-different founder haplotypes (measured on AlphaSimR 2.1.0). R's own stream is
-consumed by a fixed amount, so everything downstream of the founders -- the
-doubled haploids, the testcrosses, the recycling -- *is* controlled by
-`set.seed()`; only the founders, and whatever is computed from them, move.
+function of that seed alone. Measured outside the package (AlphaSimR 2.1.0,
+fresh `Rscript` processes, `set.seed()` before each call): the first MaCS
+call of a process differs from later calls with the same seed; later
+same-seed calls repeat each other within a process in most processes; and
+the founders differ across processes. Neither the cause nor a rate is
+established. R's own stream is consumed by a fixed amount (asserted in
+`04c-alphasimr-pipeline`, `.Random.seed` identical after two calls), so
+everything downstream of the founders -- the doubled haploids, the
+testcrosses, the recycling -- is controlled by `set.seed()` once the
+founders are fixed.
 
-This is a property of MaCS, not of `runMacs2()` in particular:
-`AlphaSimR::runMacs()` behaves the same way, measured in
-`04c-alphasimr-pipeline`. `AlphaSimR::quickHaplo()` is pure R sampling and
-*is* reproducible from `set.seed()`, at the cost of founders that carry no
-linkage disequilibrium.
+`AlphaSimR::quickHaplo()` is pure R sampling and *is* reproducible from
+`set.seed()`, at the cost of founders that carry no linkage disequilibrium.
 
 The consequence for any experiment comparing two schemes: found the pools
-once and branch both arms off that single result. Calling this twice with the
-same seed gives two different populations, and the comparison then measures
-the founders as much as the schemes.
+once and branch both arms off that single result. A second call, or a
+call in another process, need not return the same population, and the
+comparison would then measure the founders as much as the schemes.
 }

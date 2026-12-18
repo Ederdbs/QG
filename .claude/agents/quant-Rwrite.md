@@ -10,7 +10,7 @@ description: >
   the fewest possible dependencies (base R and the C++ stdlib first), verified
   numerically against theory or a slow oracle before it is delivered.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: opus
+model: claude-sonnet-5-5
 effort: high
 ---
 

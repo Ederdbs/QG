@@ -328,9 +328,11 @@ decode_rank <- function(p, ctx, n_sel) order(p)[seq_len(n_sel)]
 #' parents, and hybrids are taken greedily subject to the per-line usage cap --
 #' so the cap is satisfied by construction rather than by penalty.
 #'
-#' In one cached comparison (3 seeds, equal 60,000-evaluation budget, NP not
-#' recorded, both arms cold-started) it reached index 1.988 against 0.351 for
-#' the N-key encoding [decode_rank]. That run confounds the encoding with the
+#' The cached external run `book/data/de_constraints.csv` (3 seeds, equal
+#' 60,000-evaluation budget, NP not recorded, both arms cold-started, no
+#' producer in this repository) gives mean index 1.988 for this encoding
+#' against 0.351 for the N-key encoding [decode_rank] (the means of its `index`
+#' column). That run confounds the encoding with the
 #' decoder, which satisfies the per-line cap by construction, so it does not
 #' isolate the encoding; and it is not a comparison with `sel_de()` and its
 #' greedy warm start.

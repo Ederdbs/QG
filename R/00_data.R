@@ -86,9 +86,14 @@ molecular_coancestry <- function(X) {
 #' `G = ZZ' / (2 sum p(1 - p))` with `Z` centered on the population's own allele
 #' frequencies.
 #'
-#' Use this for trait prediction only. It cannot measure diversity: because `Z`
-#' is centered on its own population, `sum(G) == 0` exactly, so group coancestry
-#' and any status number derived from it are meaningless.
+#' This package uses `G` for trait prediction only. That is a convention, the
+#' choice of lens for the diversity budget, not an incapacity of `G`. What `G`
+#' is not is a coancestry: it cannot replace [molecular_coancestry] in `theta`,
+#' `GD`, `Ns` or `alpha`. Centred on the frequencies `p` of the rows it is
+#' built on, `sum(G) == 0` exactly over those rows; over a subset `S` of `n` of
+#' them, `sum(G[S, S]) / (2 n^2) == sum((p_S - p)^2) / sum(p (1 - p))`, the
+#' drift of `S` from `p` (the ratio-of-sums counterpart of `F_drift` in
+#' [freq_metrics]). Both identities are asserted in `test-metrics.R`.
 #'
 #' @param M Marker matrix, individuals in rows, dosage coded 0/1/2.
 #' @return A list with `G` (the relationship matrix), `Z` (the centered marker

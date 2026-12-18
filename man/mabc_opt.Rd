@@ -10,7 +10,11 @@ A named list.
 mabc_opt
 }
 \description{
-`drag_per_gene` is a ceiling in cM **per gene**, `target_ibd` the recurrent
+`drag_per_gene` is a cM budget per gene, applied as a POOLED ceiling:
+the criterion is `drag_total <= drag_per_gene * k` on the summed drag of
+all `k` targets (see [summarise_reps]), so one gene may exceed
+`drag_per_gene` if the others stay below it; it is not a ceiling on each
+gene (the two coincide at `k = 1`). `target_ibd` is the recurrent
 parent recovery target, and `P_crit` the probability at which a population
 size is declared sufficient. `rec_keep` is the truncation fraction used by
 the two-stage strategies; it is ignored by `rec_drag`.

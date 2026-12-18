@@ -58,8 +58,10 @@ ls_warm_start <- function(ctx, n_sel, alpha_max, gd_ref, max_use) {
 }
 
 # One Metropolis chain over the swap neighbourhood. Returns the final and the
-# best-ever state. `temps` of length 1 with value 0 is steepest-ascent hill
-# climbing; a decreasing schedule is simulated annealing.
+# best-ever state. `temps` of length 1 with value 0 is first-improvement random
+# descent (a random swap is kept only if it strictly raises the objective, no
+# scan of the neighbourhood for the steepest move); a decreasing schedule is
+# simulated annealing.
 ls_chain <- function(st, sel, in_set, isum, ctx, n_sel, max_use, obj, temps,
                      iters, trace_every, t0_secs, trace) {
   N <- ctx$N; par <- ctx$parents; ix <- ctx$index
@@ -264,12 +266,14 @@ sel_local_search <- function(ctx, n_sel, alpha_max, gd_ref,
 #' Drives `DEoptim` on [decode_lines] and [make_fitness_fast], the pair the
 #' package has exported since the line route was written but never had a driver
 #' for. The search dimension is `L` rather than `N` -- 200 instead of 10000 at
-#' production scale -- and no `N x N` matrix is formed. In one recorded
-#' run (3 seeds, equal 60,000-evaluation budget, NP not recorded, both arms
-#' cold-started; the decoder satisfies the per-line cap by construction, which
-#' confounds the encoding) it reached index 1.988 against 0.351 for the N-key
-#' hybrid encoding; that comparison is not against `sel_de()` with its greedy warm
-#' start, which scores higher (uncapped) in the book's search benchmark.
+#' production scale -- and no `N x N` matrix is formed. The cached external
+#' run `book/data/de_constraints.csv` (3 seeds, equal 60,000-evaluation budget,
+#' NP not recorded, both arms cold-started, no producer in this repository)
+#' gives mean index 1.988 for this encoding against 0.351 for the N-key hybrid
+#' encoding (the means of its `index` column); the decoder satisfies the
+#' per-line cap by construction, which confounds the encoding, and the
+#' comparison is not against `sel_de()` with its greedy warm start, which
+#' scores higher (uncapped) in the book's search benchmark.
 #'
 #' `ne_par_min` and `pool_tol` are accepted and enter the fitness as penalties
 #' only; neither is enforced. `pool_tol` cannot bind: the share of line uses in

@@ -10,16 +10,25 @@ P0   <- pool_freqs(L / 2, pool)
 ```
 
 A diversity metric can only be judged against a population whose drift and
-inbreeding are known independently of the metric. The live examples of this
-chapter use two things from the Simulation part, the lines and hybrids of
-`simulate_lines()` and `simulate_data()` (@sec-simulating-crosses), which are the
+inbreeding are known independently of the metric. This chapter follows the
+Simulation part, which generated populations, and turns to measuring their
+diversity. It opens its part because the assumptions A1-A8 and the two
+lenses declared here are cited by most of the chapters that follow; the null and
+baseline it uses (@sec-baseline) come after it and are cited where they are used.
+The live examples use two things from the Simulation part, the lines and hybrids
+of `simulate_lines()` and `simulate_data()` (@sec-simulating-crosses), which are the
 candidate set of every selection in this chapter, and one frequency-level drift model,
 `pool_traj()` of @sec-era-step4, written here. The F4 panels of @sec-sizing, the
 backcross populations of @sec-backcross and the AlphaSimR cycles of
-@sec-alphasimr are not measured in this chapter: they depart from assumptions
-A2 and A5 of @sec-era-programme, and A1-A8 are this chapter's list, not a list the Simulation
-part uses (@sec-sizing and @sec-backcross map their departures onto it;
-@sec-simulating-crosses and @sec-alphasimr do not).
+@sec-alphasimr are not measured in this chapter. A1-A8 are declared in
+@sec-era-programme (@sec-hybrid-programme restates them), and each of the four
+Simulation chapters places itself against them in its own words; the four
+placements differ. The generator of @sec-simulating-crosses meets A1, A2, A5, A7
+and A8. @sec-sizing uses A2 for the parents and departs from A5 and A8.
+@sec-backcross holds A2 for the recurrent parent, does not meet A3 and drops A5
+in its main body. @sec-alphasimr keeps A1, A3 and A4, relaxes A2 for the founders
+and the linkage-equilibrium half of A5, and departs from A8. This chapter takes
+none of those placements over: each is read in the chapter that makes it.
 
 In classical theory, inbreeding measured as **loss of heterozygosity** and
 inbreeding measured as **drift of allele frequencies** are the same thing.
@@ -33,10 +42,16 @@ The practical consequence is uncomfortable:
 > You hit exactly the target you wrote into the optimiser's constraint, and you
 > pay an unmonitored price in the metric you did not write.
 
-If you constrain $\tfrac{1}{2}\mathbf{c}'\mathbf{G}\mathbf{c}$ using a VanRaden
-$\mathbf{G}$ [@vanraden2008], you are constraining **drift**. The loss of heterozygosity in your
-germplasm may be running at a different rate, in either direction, from the one
-you believe you are controlling.
+That sentence is the result of @meuwissen2020 for their schemes, not a general
+law. If you constrain $\tfrac{1}{2}\mathbf{c}'\mathbf{G}\mathbf{c}$ using a
+VanRaden $\mathbf{G}$ [@vanraden2008], you are constraining **drift**. The loss of
+heterozygosity in your germplasm may be running at a different rate, in either
+direction, from the one you believe you are controlling. In their panels the
+`G_VR2` constraint met its drift target on the panel it was computed on, and on the
+unmonitored panel N both lenses exceeded the target (@tbl-era-reference-results).
+No optimiser constrained on `G_VR2` is run in this book, and for the one scheme
+this chapter does run, the max-diversity greedy as a `G_0.5` stand-in, the
+full-panel drift excess is not measurable (@sec-era-step2).
 
 This chapter is written for one kind of programme, stated in full in
 @sec-era-programme: an allogamous, maize-type hybrid programme running
@@ -81,7 +96,7 @@ Line heterozygosity is zero and every line's self-coancestry is 1, so
 individual-level inbreeding coefficients are 1 by construction and carry no
 management information. The F1s carry
 `r fmt(mean(ctx$X == 0.5), 3)` of their loci heterozygous, and that fraction is
-exactly twice `GD_WI_hyb` -- the identity @sec-heterosis-hybrid-identity derives (@eq-het-wi-hyb). **The
+exactly twice `GD_WI_hyb` -- the identity of @sec-heterosis-hybrid-identity, whose @eq-het-wi-hyb then ties $2\,GD_{WI\text{-}hyb}$ to $GD_T + GD_{BS}$. **The
 manageable quantity is therefore an allele frequency in a pool, never a
 homozygosity within an individual.** Every later section is computed on
 frequencies.
@@ -89,10 +104,11 @@ frequencies.
 **A3. Germplasm is recycled within pool; only information crosses the pool
 boundary.** Lines are chosen on hybrid performance against the opposite pool
 and recycled inside their own pool, the loop @sec-hp-cycle describes stage by
-stage. (@comstock1949 is the paper the book cites for the tester-based scheme;
-this chapter takes nothing from it beyond its existence and title, "A breeding
-procedure designed to make maximum use of both general and specific combining
-ability", as @sec-heterosis-gca-sca does.) A DH taken from an
+stage. (The book takes the tester-based scheme from @kadoumi2025, who trace it to
+@hull1945 and cite @comstock1949 for its outcome (@sec-hp-cycle); this chapter takes
+nothing from @comstock1949 beyond its existence and title, "A breeding procedure
+designed to make maximum use of both general and specific combining ability", as
+@sec-heterosis-gca-sca does.) A DH taken from an
 $A \times B$ F1 would be a blend of both pools and would destroy the heterotic
 pattern, so it never happens. `run_cycles()` in @sec-cycles implements this loop
 in reduced form: recycling is driven by line usage in the selected hybrids, with
@@ -102,9 +118,12 @@ C8 in @sec-cycles, which @sec-hp-cycle also states).
 **A4. Cycles are discrete.** Pool sizes are constant across cycles and no
 generation overlap is modelled. Real programmes overlap cycles and reuse the
 same line for years, which makes a cycle index a poor clock for any
-$\Delta F$ read off it. This book neither models nor measures that bias, and
-no later chapter treats it; it is a limit of every rate reported here, not a
-result.
+$\Delta F$ read off it. This chapter neither models nor measures that bias. No
+chapter of the book measures it either: @sec-programme simulates an overlapping
+line pipeline, so it does model the overlap, and because the cycles overlap it
+reports a stock after 15 years and a gain per year and computes no per-cycle rate,
+so the size of the bias is not estimated there. It is a limit of every rate
+reported here, not a result.
 
 **A5. Markers are biallelic, coded $0/0.5/1$** as the frequency of the
 reference allele within the individual. Whether they are neutral depends on
@@ -135,8 +154,10 @@ treatment of it in this chapter is the report of the four panels of
 Markers are in linkage equilibrium within pool in the *founding draw*, because
 each line's genotype is drawn independently per locus (`simulate_lines()`);
 lines recycled under A3 share ancestors, and that independence no longer
-describes them. Linkage equilibrium makes the audit step of @sec-era-step5 a
-best case, and that is said again where the number is reported.
+describes them. Linkage equilibrium is expected to make the audit step of @sec-era-step5 a
+best case, because the audit half is then as independent of the managed half as a
+split can be; no run with linkage disequilibrium measures that expectation, and it
+is said again where the number is reported.
 
 **A6. The frequency base $p_0$ is frozen at the founding cycle** and never
 recomputed. This is `ctx$p0`, computed by `build_ctx()` at the founding cycle and stored. @sec-era-step1 is that
@@ -162,7 +183,7 @@ reads it and the relationship matrices built on it.
 
 ```{r}
 #| label: tbl-era-lenses
-#| tbl-cap: "The three lenses of the section title, plus the hybrid of two of them: G_ROH reads homozygosity and is interpreted as IBD, which is why it gets a row of its own and not a lens of its own. G_0.5 is attributed to @toro2014 by @meuwissen2020; the form 4f - 2J, an affine function of the matrix this book calls f (@sec-coancestry), is this book's algebra, asserted in @tbl-era-centering-vs-structure, not checked against @toro2014."
+#| tbl-cap: "The three lenses of the section title, plus the hybrid of two of them: G_ROH (runs of homozygosity, ROH) reads homozygosity and is interpreted as IBD, which is why it gets a row of its own and not a lens of its own. G_0.5 is attributed to @toro2014 by @meuwissen2020; the form 4f - 2J, an affine function of the matrix this book calls f (@sec-coancestry), is this book's algebra, asserted in @tbl-era-centering-vs-structure, not checked against @toro2014. G_LA is the relationship matrix from linkage analysis of @meuwissen2020 (IBD inferred from markers along the pedigree). G_i(p) is the intensity-based relationship matrix of @meuwissen2020, not the per-individual statistic G_i of @sec-subdivided."
 #| echo: false
 knitr::kable(data.frame(
   Lens = c("Drift", "Homozygosity", "IBD", "Hybrid"),
@@ -184,8 +205,10 @@ Without explicitly declaring your base -- cycle 0 of the recurrent programme? a
 landrace panel? the founding heterotic pool? -- none of the numbers in this chapter mean
 anything. This is the commonest error in plant applications: using the *current*
 generation's frequencies as the base, which zeroes the historical memory of
-erosion. @sec-era-step1 measures the size of that mistake: it is not an
-attenuation, it is an exact zero.
+erosion. @sec-era-step1 shows what that mistake returns: not an attenuation but an
+exact zero, which is a consequence of the definition (a base computed from the
+selection is the selection's own frequencies) and is asserted there, not
+measured.
 :::
 
 ## The metrics, one at a time
@@ -207,7 +230,7 @@ slope $\log(1 - \Delta F)$, so $\Delta F = 1 - e^{\text{slope}}$ and
 $-\text{slope}$ is only its first-order approximation. **The linearity of that
 regression is itself a diagnostic:** in @meuwissen2020, $\log(1 - F_{drift})$
 was approximately linear under every scheme, while $\log(1 - F_{hom})$ showed
-marked curvature under some, notably the one based on runs of homozygosity (ROH). Curvature means a
+marked curvature under some, notably the one based on ROH. Curvature means a
 non-constant rate -- your $N_e$ target is not being met steadily.
 
 A tropical maize recurrent programme targeting $N_e = 50$ per cycle needs
@@ -218,9 +241,8 @@ advance, and then on one where the diagnostic has to fire.
 
 ### `F_hom`, homozygosity-based {#sec-era-fhom}
 
-The inbreeding coefficient $F$ [@wright1922] is, in its classical definition, the
-correlation between uniting gametes (the standard wording; it was not checked
-against @wright1922, which this book has not read: UNVERIFIED). Under random
+The inbreeding coefficient $F$ is, in its classical definition [@wright1922, pp.
+333-334], the correlation between uniting gametes. Under random
 drift in a closed population its consequence is
 $H_t = H_0(1 - F_t)$, so $F$ is the proportional loss of heterozygosity relative
 to the base [@falconer1996, Ch. 3]. The homozygosity lens takes that consequence
@@ -257,8 +279,9 @@ $F_{hom}$ as `freq_metrics()` computes it takes $p_t$ from
 `colMeans(X[idx, ])`: the reference-allele frequency of the **merged** hybrid
 set. With inbred parents that merged frequency is
 $\bar p = (\tilde p_A + \tilde p_B)/2$, with $\tilde p_A$ and $\tilde p_B$ the
-two pools' frequencies weighted by the line usage the selection induces. So the
-$He$ column of the same call is $\overline{2\bar p(1 - \bar p)}$, which is
+two pools' frequencies weighted by the line usage the selection induces (the same
+quantity is written $p_{A,w}$, $p_{B,w}$ in @sec-heterosis). So the
+$H_e$ column of the same call is $\overline{2\bar p(1 - \bar p)}$, which is
 $GD_T = 1 - \bar f$ of the Caballero & Toro partition [@caballero2002]
 (@sec-subdivided, @eq-gd-partition) *identically*, not approximately: $\bar f = (\theta_A + 2\theta_{AB} +
 \theta_B)/4 = \overline{\bar p^2 + (1 - \bar p)^2}$ under A2.
@@ -271,7 +294,12 @@ between-pool component counted twice (@eq-het-wi-hyb of
 @sec-heterosis-hybrid-identity, which also states its limit on selected subsets). The difference
 between the two quantities is therefore $GD_{BS}$, which the $F_{hom}$ lens does
 not carry, and which moves with the selection (@tbl-era-hom-two-levels for the
-merged-pool quantities, @tbl-era-hom-two-levels-het for the hybrid-level ones):
+merged-pool quantities, @tbl-era-hom-two-levels-het for the hybrid-level ones).
+The selectors are used here before the part that defines them: `sel_truncation()`
+takes the 60 hybrids with the highest index, and `sel_greedy(ctx, 60, w)` adds hybrids
+one at a time on the index weighted by `w` against the subset coancestry
+(`w = 0`: coancestry only), as defined in @sec-combinatorial; only what they return
+is used in this chapter.
 
 ```{r}
 #| label: tbl-era-hom-two-levels
@@ -306,8 +334,8 @@ fmt(as.data.frame(two_levels[, c("F1_het", "two_GD_WI_hyb", "GD_T_plus_BS")]), 4
 
 The ranking of @tbl-era-hom-two-levels is read against a **resampled** null
 (@tbl-era-hom-two-levels-null), not against the single `random` row, for the reason @sec-era-step2 makes explicit. The null is the
-package's `null_distribution()` (@sec-baseline; @sec-catalogue-null reads every
-metric against it, a chapter that comes after this one and is used here before it
+package's `null_distribution()` (@sec-baseline; @sec-catalogue-null reads eight of
+the metrics against it, a chapter that comes after this one and is used here before it
 is reached): random 60-hybrid subsets, the same object
 @sec-era-step2 reuses. Realised F1 heterozygosity is $2\,GD_{WI\text{-}hyb}$,
 asserted in @tbl-era-inbred-check, so its null is read off the `GD_WI_hyb` column:
@@ -330,7 +358,7 @@ fmt(rbind(null_mean = colMeans(nl), null_sd = apply(nl, 2, stats::sd),
 
 Two identities hold to machine precision in @tbl-era-hom-two-levels and
 @tbl-era-hom-two-levels-het, and the `stopifnot()`
-enforces both on every render: $He = GD_T$, and the realised F1 heterozygosity
+enforces both on every render: $H_e = GD_T$, and the realised F1 heterozygosity
 equals $2\,GD_{WI\text{-}hyb}$. The third comparison is *not* an identity on a
 selected subset: $GD_T + GD_{BS}$ departs from the realised heterozygosity by at
 most `r sprintf("%.4f", max(abs(two_levels[, "GD_T_plus_BS"] - two_levels[, "F1_het"])))`
@@ -410,8 +438,9 @@ z = `r fmt(z_two["truncation", "GD_BS"], 1)` against F1 heterozygosity at
 z = `r fmt(z_two["truncation", "F1_het"], 2)`, the max-diversity plan $GD_{BS}$ at
 z = `r fmt(z_two["max_div", "GD_BS"], 2)` against
 z = `r fmt(z_two["max_div", "F1_het"], 2)` -- and the rise of $GD_{BS}$ under
-truncation is the usage-concentration effect @sec-era-step6 derives, measured
-there on this one draw only.
+truncation is, mostly, the usage-concentration effect @sec-era-step6 derives and,
+with a permutation control, checks on twenty draws, not all of which lie within 2 s.d. of
+the control.
 
 Within a heterotic pool under reciprocal recurrent selection, $F_{hom}$ on the
 *pool's* own frequencies is still the right lens for one thing, and that one
@@ -431,8 +460,9 @@ does not price it.
 
 It does **not** anticipate the per-se value of the inbred lines themselves.
 Under A2 a line has no heterozygous locus, so its dominance contribution is
-exactly zero whatever the pool's frequencies are -- @sec-heterosis-id measures
-that exact zero -- and a fully homozygous genotype's value is therefore the
+exactly zero whatever the pool's frequencies are -- @sec-heterosis-id shows that
+exact zero, as algebra that on the 0/1 lines of the simulation tests nothing about
+the pool -- and a fully homozygous genotype's value is therefore the
 additive sum $\sum_k a_k (2x_{ik} - 1)$ alone, the genotypic-value model of
 @sec-heterosis with $x_{ik} \in \{0, 1\}$ at every locus and $a_k$ the per-locus
 additive effect. Its pool mean moves with the frequencies in whichever direction
@@ -464,7 +494,13 @@ mean. The $F_{ST}$ column of this chapter is the spatial one; it is defined once
 distinguished from $F_{BN}$ and from `Fst_Wright`, in @sec-era-step6
 (@tbl-era-s1-identity).
 $F_{drift}$ is exactly the quantity constrained when `G_VR2` goes into the
-optimiser.
+optimiser, `G_VR2` being the standardised matrix whose loci enter with equal
+weight [@meuwissen2020, their text after Eq. 1B]. The `vanraden_G()` of this book
+is the other parametrisation, the ratio-of-sums form of @eq-vanraden-g
+(@sec-coancestry), which is of the `G_VR1` type: the quantity it constrains is the
+ratio-of-sums counterpart of $F_{drift}$ (@eq-g-subset-drift), which weights loci
+by $2p_0(1-p_0)$ and is not equal to it. What this chapter says of `G_VR2` is
+exact for Meuwissen's `G_VR2` and approximate for the book's `G`.
 
 It protects against random change in phenotypic value for traits **outside** the
 selection objective, against rare deleterious recessives rising to dangerous
@@ -494,7 +530,7 @@ with no independent knowledge of what moved it, cannot be trusted, and this
 chapter does not attempt one. What constraining `F_drift` does constrain is the
 squared *displacement* of the genome from its base, whatever moved it.
 
-A programme running six cycles of genomic selection with a VanRaden
+A programme running six cycles of genomic selection with a `G_VR2`-type VanRaden
 $\mathbf{G}$ and reporting $\Delta F \approx 1\%$ has reported
 $\Delta F_{drift}$ on the training panel. Quantitative disease-resistance loci
 not yet prioritised may have hitch-hiked to extreme frequencies alongside yield
@@ -502,15 +538,24 @@ QTL, and none of that appears in the reported metric.
 
 ## The classical equivalence, and the covariance that destroys it
 
-Under purely random drift, with $E[\delta p_t \mid p_0] = 0$ for every $p_0$,
+Under purely random drift, with $\mathrm{E}[\delta p_{t,k} \mid p_{0,k}] = 0$ for
+every $p_{0,k} \in (0, 1)$, the two lenses agree **in expectation over drift
+realisations at fixed $p_{0,k}$**, marker by marker, and not realisation by
+realisation. Writing $H_{t,k} = H_{0,k} + 2\,\delta p_{t,k}(1 - 2p_{0,k}) - 2\,\delta p_{t,k}^2$,
+the expectation removes the linear term, so
 
-$$\frac{\mathrm{var}(p_{t,k})}{p_0(1-p_0)} = 1 - \frac{H_t}{H_0}
-  \;\;\Longrightarrow\;\; F_{drift} = F_{hom}.$$
+$$\frac{\mathrm{var}(p_{t,k})}{p_{0,k}(1-p_{0,k})}
+  = \frac{\mathrm{E}[\delta p_{t,k}^2]}{p_{0,k}(1-p_{0,k})}
+  = 1 - \frac{\mathrm{E}[H_{t,k}]}{H_{0,k}}
+  \quad\Longrightarrow\quad \mathrm{E}[F_{drift}] = \mathrm{E}[F_{hom}]$$ {#eq-era-expect}
+
+A single realisation departs from @eq-era-expect, and @sec-era-step4 reads the equality on
+means over replicates.
 
 The paper's central result, @eq-era-cov, quantifies the departure:
 
-$$F_{hom} - F_{drift} \;=\; 2\,\mathrm{cov}\!\left(
-  \frac{\delta p_{t,k}}{\sqrt{p_{0,k}(1-p_{0,k})}},\;
+$$F_{hom} - F_{drift} = 2\,\mathrm{cov}\left(
+  \frac{\delta p_{t,k}}{\sqrt{p_{0,k}(1-p_{0,k})}},\quad
   \frac{p_{0,k} - 1/2}{\sqrt{p_{0,k}(1-p_{0,k})}}\right)$$ {#eq-era-cov}
 
 [@meuwissen2020, their Eq. 3], where $\delta p_{t,k} = p_{t,k} - p_{0,k}$ and
@@ -564,8 +609,9 @@ data.frame(value = formatC(c(
 ```
 
 Exact to machine precision, and the two `stopifnot()`s mean this page cannot
-render if it stops being. The last three rows of @tbl-era-identity-residual are the point of the previous
-paragraph: neither marker-wise mean is zero, so `2 * cov(x, y)` returns
+render if it stops being. The last three rows of @tbl-era-identity-residual are the point of the remark on the divisor
+after @eq-era-cov: neither marker-wise mean is zero and the divisor differs (two effects of opposite
+sign, the product of means the larger), so `2 * cov(x, y)` returns
 `r sprintf("%.6f", 2 * stats::cov(x, y))` where the quantity @eq-era-cov defines is
 `r sprintf("%.6f", fm[["cov_diag"]])`. And when the selection *is* the base,
 both lenses must read zero (@tbl-era-base-zero):
@@ -599,7 +645,7 @@ knitr::kable(data.frame(
 ```
 
 ::: {.callout-warning}
-## Your minor-allele-frequency (MAF) spectrum decides how bad this is
+## Your MAF spectrum decides how bad this is
 
 @meuwissen2020 state this as an expectation rather than as a measured
 comparison: "the covariance generated is expected to be larger for WGS [whole-genome sequence] data
@@ -660,7 +706,7 @@ pull. For reference, this book's own hybrid panel has $\kappa =$ `r fmt(kappa_bo
 over the `r sum(keep0)` markers polymorphic in the base, which sits at the
 chip-like end of that table -- the ancestral $U(0.05, 0.95)$ draw of `simulate_lines()` alone
 gives $\kappa =$ `r fmt(kappa_anc, 2)`, about half of it, and the rest comes from
-the Balding-Nichols divergence at $F_{BN}$ = `r book_cfg$fst` and the finite
+the Balding-Nichols divergence [@balding1995] at $F_{BN}$ = `r book_cfg$fst` and the finite
 sample of lines per pool (not decomposed further here); none of it is biological.
 
 **Translated to plants, as a stated expectation and not as a measurement on real
@@ -817,7 +863,8 @@ Four readings:
    target by `r fmt(100 * (ref_res$dF_hom[a_row] / 0.005 - 1), 0)`% on `dF_hom`
    and by `r fmt(100 * (ref_res$dF_drift[a_row] / 0.005 - 1), 0)`% on `dF_drift`
    (Panel N; their Results text says 40% for both panels, while their Table 2,
-Panel N, gives the two percentages of this item, which are not both 40%) -- neutral loci hitch-hiking with QTL through within-family linkage disequilibrium, which the
+   Panel N, gives the two percentages of this item, which are not both 40%) -- neutral loci
+   hitch-hiking with QTL through within-family linkage disequilibrium, which the
    pedigree expectation of IBD cannot capture.
 3. Using a separate panel for management instead of the GEBV panel changed gain
    by `r fmt(100 * abs(1 - ref_res$gain[ref_res$Scheme == "G_VR2(M,D)"] / ref_res$gain[ref_res$Scheme == "G_VR2(M,M)"]), 2)`%
@@ -923,9 +970,11 @@ stopifnot(all(abs(rb["rebased", ]) < 1e-12))
 fmt(rb, 6)
 ```
 
-Not attenuated -- **identically zero, both lenses**. A rebased report is not a
-conservative report or a noisy one; it is a report that cannot detect erosion at
-all, and it will look clean for as many cycles as you run it.
+Not attenuated -- **identically zero, both lenses**. That zero follows from the
+definition (the base is recomputed from the selection, so the selection cannot
+differ from it) and the chunk asserts it; it is not an empirical finding. A rebased
+report is not a conservative report or a noisy one; it is a report that cannot
+detect erosion at all, and it will look clean for as many cycles as you run it.
 
 The check has to be on the base itself, and it has to be the right check. If the
 base is stored per cycle, comparing each cycle's vector with cycle 0's catches
@@ -957,18 +1006,21 @@ in both rows, which is the whole point.
 at each later cycle build the context and then overwrite both `ctx$p0 <- p0` and
 `ctx$maf_pop <- pmin(p0, 1 - p0)` (`freq_metrics()` reads `maf_pop` as well as
 `p0`). `run_cycles()` does exactly this in its internal `cycle_ctx()`.
+
 **Check.** `identical(ctx$p0, p0_cycle0)` at every cycle -- one `TRUE`, with no
 tolerance. With a stored history,
 `max(vapply(p0_history, function(p) max(abs(p - p0_history[[1]])), 0))`, which
 must be exactly 0. Never a `range()` over the flattened history.
+
 **Warning sign.** $F_{drift}$ near zero in a cycle where line usage was visibly
 concentrated, or an $F_{drift}$ series that does not accumulate across cycles.
+
 **Threshold.** There is none to tune: the correct value of the base drift is
 exactly zero.
 
 ### Step 2 -- Compute both lenses in one marker sweep {#sec-era-step2}
 
-`freq_metrics()` is the single sweep: it computes $He$, `alleles_lost`,
+`freq_metrics()` is the single sweep: it computes $H_e$, `alleles_lost`,
 $F_{hom}$, $F_{drift}$, `cov_diag`, `cor_dp_p0` and `rare_retained` from one
 `colMeans(X[idx, ])`. Anything else needing the selected frequencies belongs
 inside it, not in a second function with its own sweep.
@@ -1100,24 +1152,48 @@ stopifnot(identical(sort(sel_greedy(ctx, 60, w = 1)), sort(sel_truncation(ctx, 6
 ```
 
 At this scale `w = 1` is not a compromise between index and coancestry -- it
-returns the truncation set exactly, because the index is standardised to unit
-variance (`sd(ctx$index)` = `r fmt(sd(ctx$index), 3)`) while the spread of
-$\theta$ across candidate subsets of the same size is
-`r fmt_sci(sd(null60$cheap[, "theta"]), 3)`, the standard deviation of the
-`theta` column over the `r nrow(null60$cheap)` cheap-metric resamples of the
-same null. That is a ratio of
-`r fmt(sd(ctx$index) / sd(null60$cheap[, "theta"]), 0)`: three orders of
-magnitude, not two. A linear weight has to be calibrated to that ratio, which
-is why `sel_greedy_budget()` sweeps a *logarithmic* grid of `w` instead of
-trusting any single value.
+returns the truncation set exactly (asserted in the chunk `era-w1-equals-truncation`, on data seed 1). How far above
+the crossover it sits is measured, not inferred from the spread of the two
+quantities: the greedy step compares, between candidates, the difference in the
+index with the difference in the new subset coancestry $\theta$, and that
+comparison depends on the candidate set and the subset size.
+@tbl-era-w-overlap gives the number of the 60 hybrids that `sel_greedy()` shares
+with truncation as `w` increases on a half-decade grid:
+
+```{r}
+#| label: tbl-era-w-overlap
+#| tbl-cap: "Overlap of the max-index-plus-diversity greedy `sel_greedy(ctx, 60, w)` with truncation on the index (60 hybrids, data seed 1) on a half-decade grid of the weight w, from 1e-5 to 1. overlap: number of hybrids in both selections, of 60. Dimensionless."
+w_grid <- 10^seq(-5, 0, by = 0.5)
+tr60 <- sel_truncation(ctx, 60)
+w_overlap <- vapply(w_grid, function(w)
+  length(intersect(sel_greedy(ctx, 60, w = w), tr60)), 0L)
+w_cross <- w_grid[min(which(w_overlap == 60L))]
+# Every grid weight from the first full overlap upward reproduces truncation.
+stopifnot(all(w_overlap[w_grid >= w_cross] == 60L), w_cross < 1)
+data.frame(w = formatC(w_grid, digits = 3, format = "g"), overlap = w_overlap)
+```
+
+Result. On this grid the first weight at which the greedy returns the truncation
+set is `w` = `r fmt(w_cross, 3)` (overlap `r w_overlap[which(w_grid == w_cross) - 1]`
+of 60 at the grid point below it, `r fmt(w_grid[which(w_grid == w_cross) - 1], 3)`), and
+every larger grid weight returns it, so `w = 1` is about
+`r fmt(1 / w_cross, 0)` times the first full-overlap weight. Interpretation: a linear
+weight has to be calibrated to a crossover that belongs to this candidate set and
+this subset size, which is why `sel_greedy_budget()` sweeps a *logarithmic* grid
+of `w` instead of trusting any single value. What limits the statement is one
+candidate set (data seed 1), one subset size and a half-decade grid, so the
+crossover is bracketed to a factor of about three, not located.
 
 **Call.** `freq_metrics(idx, ctx)` per cycle; `metrics_cheap()` if you also need
 the coancestry block, `metrics_full()` post-hoc for the expensive ones.
+
 **Check.** Both lenses present in the report, side by side, with the sign of
 $F_{hom}$ preserved (never take an absolute value or clamp at zero).
+
 **Warning sign.** A single "inbreeding" column in the cycle report. If you
 cannot tell which lens it is, it is the one your constraint used, and the other
 one is unmeasured.
+
 **Threshold.** Not the $\Delta F$ target. Both columns here are *stocks*
 accumulated against the frozen base, and a stock cannot be compared with a rate
 -- @sec-era-step4 opens on exactly that point. Within one cycle the reference is
@@ -1137,14 +1213,17 @@ frequencies toward 0.5, positive means it pushed them to the extremes.
 
 **Call.** `freq_metrics(idx, ctx)[["cov_diag"]]`, already computed by step 2 at
 no extra cost; `cor_dp_p0` from the same call is the scale-free version.
+
 **Check.** `cov_diag == F_hom - F_drift` to machine precision. If it does not,
 the base and the frequencies were computed on different marker sets.
+
 **Warning sign.** $|$`cov_diag`$|$ of the same order as the stock it is meant to
 explain. In the panel of @sec-era-step2 the max-diversity plan reports
 `cov_diag` = `r fmt(panel["max_div", "cov_diag"], 4)` against an
 $F_{drift}$ of `r fmt(panel["max_div", "F_drift"], 4)`: the discrepancy between
 the two lenses is `r fmt(abs(panel["max_div", "cov_diag"] / panel["max_div", "F_drift"]), 1)`
 times the quantity being reported.
+
 **Threshold.** No absolute one, and not the $\Delta F$ budget -- `cov_diag` is a
 stock like the two lenses it separates. Compare it with $F_{drift}$ in the same
 row, as just done, and with the resampled null: the `null_sd` row of
@@ -1215,6 +1294,7 @@ dF_fit <- function(a, col) {
 n_line <- 50
 n_cyc  <- 12
 n_rep  <- 20
+n_single <- 200                         # single-replicate trajectories of the R^2 check
 pull_m <- 0.05                          # the caricature pull of the managed arm
 # Table captions of this step, built from the run parameters of this chunk.
 seeds_traj <- formals(pool_traj)[["seed"]] + c(1, n_rep)
@@ -1459,28 +1539,68 @@ would move with `pull`, with $n_{gam}$ and with the ancestral frequency
 distribution.
 The direction is algebra; the size is this parameterisation.
 
+The two $R^2$ thresholds of this step were set on means over `r n_rep` replicates,
+and a programme has one trajectory. The same `pool_traj()` is therefore run
+as single replicates, `r n_single` seeds, for the unmanaged crossing block and for
+the managed arm, with the same fits:
+
+```{r}
+#| label: era-single-traj
+single_r2 <- t(vapply(seq_len(n_single), function(s) {
+  nb <- pool_traj(2 * n_line, book_cfg$m, n_cyc, reps = 1, seed = s - 1)
+  mg <- pool_traj(2 * n_line, book_cfg$m, n_cyc, pull = pull_m, reps = 1, seed = s - 1)
+  c(neutral_hom = dF_fit(nb, "F_hom")[["R2"]], neutral_drift = dF_fit(nb, "F_drift")[["R2"]],
+    managed_hom = dF_fit(mg, "F_hom")[["R2"]], managed_drift = dF_fit(mg, "F_drift")[["R2"]])
+}, numeric(4)))
+sg <- list(
+  neutral_below_995 = mean(single_r2[, "neutral_hom"] < 0.995 | single_r2[, "neutral_drift"] < 0.995),
+  neutral_below_999 = mean(single_r2[, "neutral_hom"] < 0.999 | single_r2[, "neutral_drift"] < 0.999),
+  managed_drift_ge_995 = mean(single_r2[, "managed_drift"] >= 0.995))
+stopifnot(sg[["neutral_below_995"]] > 0.5)   # "more often than not" below
+```
+
+Result. Over the `r n_single` single trajectories (seeds 1 to `r n_single`; each
+the first replicate of a `pool_traj()` call with seed `s - 1`) the unmanaged
+$R^2$ falls below 0.995 on at least one lens in
+`r fmt(100 * sg[["neutral_below_995"]], 1)`% and below 0.999 on at least one lens in
+`r fmt(100 * sg[["neutral_below_999"]], 1)`%, and the managed arm's $F_{drift}$ fit
+has $R^2 \ge 0.995$ in `r fmt(100 * sg[["managed_drift_ge_995"]], 0)`%.
+Interpretation: the thresholds of this step separate the arms on an *averaged*
+series and do not on a single trajectory. There the unmanaged arm, whose rate is
+constant by construction, would be flagged by the 0.995 rule more often than not, so
+it is the sampling noise of one replicate, not a change of rate, that depresses
+$R^2$. What limits this: one scale (`r book_cfg$m` loci, `r n_cyc` cycles,
+`r 2 * n_line` allele copies per cycle) and one management rule; no threshold for
+single trajectories is proposed.
+
 **Call.** `lm(log(1 - F) ~ cycle)` on cycles $1..t$, separately for each lens;
 $\Delta F = 1 - e^{\text{slope}}$, because $1 - F_t = (1 - \Delta F)^t (1 - F_0)$
 makes the slope $\log(1 - \Delta F)$. The approximation
 $\Delta F \approx -\text{slope}$ errs by $O(\text{slope}^2)$, a relative error of about $\Delta F / 2$
 (`r sprintf("%.2f", 100 * (-log(1 - 0.02) / 0.02 - 1))`% at $\Delta F = 0.02$); @sec-cycles fits the same regression to `run_cycles()`
 output.
+
 **Check.** $R^2$ on both fits, and the sign of $\Delta F$.
+
 **Warning sign.** A negative fitted $\Delta F$ (the series is not an inbreeding
 series), or an $R^2$ that is high while the two lenses disagree in sign -- a
 smooth curve through the wrong quantity.
+
 **Threshold.** Calibrated on one seed family (@tbl-era-traj-drift-fit,
-@tbl-era-traj-managed-fit): the four neutral fits give $R^2 \ge$
+@tbl-era-traj-managed-fit), on averaged series: the four neutral fits give $R^2 \ge$
 `r fmt(min(fit_n[, "R2"]), 5)` (a margin of
 `r sprintf("%.5f", min(fit_n[, "R2"]) - 0.999)` over the asserted 0.999) and the two managed
 fits $R^2 \le$ `r fmt(max(fit_m[, "R2"]), 5)` (a margin of
-`r sprintf("%.5f", 0.995 - max(fit_m[, "R2"]))` under 0.995). The $R^2$ was not repeated over the seed families
+`r sprintf("%.5f", 0.995 - max(fit_m[, "R2"]))` under 0.995). The $R^2$ was not repeated in this chapter over the seed families
 that `fam_dev` uses for the deviation statistic, and the thresholds were set from
 the same data they are read on; treat $R^2 < 0.995$ on an averaged series as a
-non-constant rate at this scale only, and recalibrate at another number of
-replicates, loci or cycles. $R^2$ says *that* the rate is not constant, not *why*: a decelerating,
+non-constant rate at this scale only, do not apply it to a single trajectory (the
+single-replicate run of this step), and recalibrate at another number of replicates, loci
+or cycles. $R^2$ says *that* the rate is not constant, not *why*: a decelerating,
 saturating series depresses it too, and @sec-cycles shows that case -- there the
-diagnostic fires on the **unconstrained** run.
+diagnostic fires on the **unconstrained** run, but it also fires on the
+$\alpha_{\max} = 0.02$ arm and the neutral arm falls under 0.999 there, so the
+threshold does not separate the arms in that chapter.
 
 ### Step 5 -- Audit on loci that did not enter the management {#sec-era-step5}
 
@@ -1595,8 +1715,8 @@ between `r fmt(min(aud20[, "z_div_gap_hom"]), 1)` and
 $F_{drift}$ of this plan stands at z = `r fmt(aud1[["z_div_managed_drift"]], 1)`
 and `r fmt(aud1[["z_div_audit_drift"]], 1)` against the nulls of the management
 and audit halves, close to each other on every draw
-(largest absolute difference `r fmt(max(abs(aud20[, "z_div_audit_drift"] - aud20[, "z_div_managed_drift"])), 1)`),
-but above zero. Over the twenty draws the managed-half z is above 0 on
+(largest absolute difference `r fmt(max(abs(aud20[, "z_div_audit_drift"] - aud20[, "z_div_managed_drift"])), 1)`)
+and above zero on this draw. Over the twenty draws the managed-half z is above 0 on
 `r sum(aud20[, "z_div_managed_drift"] > 0)` of 20 and above 2 on
 `r sum(aud20[, "z_div_managed_drift"] > 2)` of 20 (smallest
 `r fmt(min(aud20[, "z_div_managed_drift"]), 2)`), and the audit-half z is above 0 on
@@ -1619,32 +1739,82 @@ half is z = `r fmt(aud1[["z_index_audit_drift"]], 1)` against the audit-half nul
 selection on a trait with effects at the audit loci moves those loci's
 frequencies, as it must.
 
+The audit of @tbl-era-audit-null reads the *monitored* criterion's descendants, $F_{hom}$ and
+$F_{drift}$, but the criterion the max-diversity plan actually maximised is gene
+diversity on the management half. Its own managed-to-audit gap, against the same
+kind of random-subset null (300 subsets of 60, seed 7, same twenty draws), is
+the contrast that tells whether the $F_{hom}$ gap is specific to that lens
+(@tbl-era-audit-gd):
+
+```{r}
+#| label: tbl-era-audit-gd
+#| tbl-cap: "The criterion the max-diversity plan maximises, gene diversity GD = 1 - theta from the coancestry of each half of the markers, on the management half and on the audit half, over twenty founder draws (data seeds 1 to 20), each against its own random-subset null (300 random 60-hybrid subsets, seed 7). z_managed, z_audit: GD of the plan on each half in s.d. of that half's null; z_gap: audit-minus-management GD gap in s.d. of the random-subset gap. Rows: smallest, median and largest over the twenty draws. Dimensionless."
+gd_gap_run <- function(cx, B = 300, seed = 7) {
+  cm <- split_ctx(cx, seq(1, cx$m, by = 2))
+  ca <- split_ctx(cx, seq(2, cx$m, by = 2))
+  d_i <- sel_greedy(cm, 60, w = 0)
+  gdf <- function(i) c(gene_diversity(i, cm), gene_diversity(i, ca))
+  set.seed(seed)
+  rnd <- t(vapply(seq_len(B), function(b) gdf(sample.int(cx$N, 60)), numeric(2)))
+  gap <- rnd[, 2] - rnd[, 1]
+  g <- gdf(d_i)
+  c(z_managed = (g[1] - mean(rnd[, 1])) / stats::sd(rnd[, 1]),
+    z_audit   = (g[2] - mean(rnd[, 2])) / stats::sd(rnd[, 2]),
+    z_gap     = ((g[2] - g[1]) - mean(gap)) / stats::sd(gap))
+}
+gd20 <- t(vapply(1:20, function(s)
+  gd_gap_run(simulate_data(utils::modifyList(book_cfg, list(seed = s)))), numeric(3)))
+fmt(rbind(min = apply(gd20, 2, min), median = apply(gd20, 2, stats::median),
+          max = apply(gd20, 2, max)), 2)
+```
+
+Result. The plan's gene diversity stands `r fmt(min(gd20[, "z_managed"]), 1)` to
+`r fmt(max(gd20[, "z_managed"]), 1)` null s.d. above random subsets on the half it
+maximised it on, and on the other half it stands between
+`r fmt(min(gd20[, "z_audit"]), 1)` and `r fmt(max(gd20[, "z_audit"]), 1)` s.d., below
+the random-subset mean on `r sum(gd20[, "z_audit"] < 0)` of 20 draws. Its audit-minus-management gap is
+between `r fmt(min(gd20[, "z_gap"]), 1)` and `r fmt(max(gd20[, "z_gap"]), 1)` s.d. of
+the random-subset gap, in the same sense as the $F_{hom}$ gap (the optimised
+criterion falls off the panel, $F_{hom}$ rises), and its size is of the order of
+the $F_{hom}$ gap of @tbl-era-audit-null (`r fmt(min(aud20[, "z_div_gap_hom"]), 1)`
+to `r fmt(max(aud20[, "z_div_gap_hom"]), 1)` s.d.).
+
 Interpretation. For the max-diversity plan, the only row whose audit half is
-unseen, the homozygosity lens does not generalise off the panel it was maximised
-on: its $F_{hom}$ gap exceeds the sampling noise of the split on every draw. The
-drift lens gives the same reading on both halves. For the index-weighted plan, the
+unseen, the $F_{hom}$ of the audit half exceeds that of the managed half by more
+than the sampling noise of the split on every draw. Read alone, that is a failure
+of the homozygosity lens to generalise; the contrast of @tbl-era-audit-gd says it is not shown to
+be specific to that lens, because the criterion the plan maximised shows a gap of the
+same size off its panel. The audit therefore cannot separate a shrinkage specific to
+$F_{hom}$ from the optimism of any criterion maximised on one half of the markers,
+and no optimiser on a drift-lens criterion was run for contrast. What the
+measurements do support is the narrower statement that what is raised on the
+monitored panel is raised far less at unmonitored markers, and that the drift
+lens reads the same on both halves. For the index-weighted plan, the
 small $F_{hom}$ gap says nothing about the design of the audit, because that row
 is a selection response on the audit loci; it is **not** a noise reference for the
 split, and nothing about the max-diversity result was inferred from it. Two limits.
 First, in this simulation loci are in linkage equilibrium within pool
 (assumption A5), so the two halves are as independent as a split panel can be.
-With real linkage disequilibrium the audit half is correlated with the management
-half, the measured gap shrinks, and the audit becomes *less* sensitive: the gap
-measured here is close to an upper bound on what a real split panel would report,
-not a typical value. In addition, both halves of this simulated panel carry trait
-effects (A5), so the audit separates an unmonitored *marker* from a monitored one
-and cannot separate a marker from a causal locus: the marker-versus-QTL
-gap is outside what this step measures. Second, this is a one-cycle measurement at
+With real linkage disequilibrium the audit half would be correlated with the management
+half and the measured gap is expected to shrink, which would make the audit *less*
+sensitive; that direction is an expectation from the algebra of the split and no run
+with linkage disequilibrium measures it here. In addition, both halves of this
+simulated panel carry trait effects (A5), so the audit separates an unmonitored
+*marker* from a monitored one and cannot separate a marker from a causal locus
+(the marker-versus-QTL limit of A5). Second, this is a one-cycle measurement at
 the teaching scale on twenty founder draws; no cycle-by-cycle version of this audit
 is run anywhere in this book.
 
 **Call.** Two contexts over disjoint marker sets, both anchored on slices of the
 same frozen $p_0$; `freq_metrics()` on each.
+
 **Check.** The $F_{hom}$ and $F_{drift}$ gaps between managed and audit halves,
 read against random-subset nulls on each half.
+
 **Warning sign.** A sign reversal in $F_{hom}$, as in @tbl-era-audit-null. Also a *large* gap in
 $F_{drift}$, which would mean the management is not even controlling drift off
 its own panel.
+
 **Threshold.** The gap should be compared with the sampling noise of the split:
 the s.d. of the audit-minus-management gap over random subsets (here
 `r fmt(aud1[["gap_null_sd"]], 4)` for $F_{hom}$, data seed 1), not with the gap of
@@ -1652,12 +1822,19 @@ a selection that used the index, which is a selection response, as @tbl-era-audi
 
 ### Step 6 -- Read the two pools separately, and never $F_{ST}$ alone {#sec-era-step6}
 
-Everything so far is a single-population reading. A hybrid programme has two,
-and they must be constrained in opposite directions: within pool, limit
-$\Delta F$; between pools, *preserve* divergence, because that is the heterosis
-engine (@sec-heterosis proves the identity, @sec-stages Trap 3 states the
-prescription). A single global
-$\tfrac{1}{2}\mathbf{c}'\mathbf{G}\mathbf{c}$ cannot express that. @tbl-era-pools reads the two pools
+Everything so far is a single-population reading. A hybrid programme has two
+pools, and a single global $\tfrac{1}{2}\mathbf{c}'\mathbf{G}\mathbf{c}$ cannot
+express a constraint on each. Within pool, limit $\Delta F$. Between pools, the
+divergence $GD_{BS}$ is monitored, neither minimised nor made a target; this chapter
+carries no dominance model (A7), so it says nothing of what divergence is worth in
+heterosis. @sec-heterosis shows, for inbred parents and the complete factorial,
+that $2\,GD_{WI\text{-}hyb} = GD_T + GD_{BS}$ (@eq-het-wi-hyb); the identity needs
+those two conditions and no assumption on dominance. That a gain in $GD_{BS}$ is
+not a gain in the total does not follow from it, because $GD_{BS}$ enters the sum
+with $GD_T$ held fixed; it follows from the neutral trade
+$GD_T + GD_{BS} = 1 - \theta_{AB}$ (@sec-heterosis-flat), which holds under flat
+dominance, and @sec-stages Trap 3 states the corresponding warning that $F_{ST}$
+is the wrong target to maximise. @tbl-era-pools reads the two pools
 separately for four selections, and @tbl-era-pools-usage gives the line usage behind them.
 
 ```{r}
@@ -1692,13 +1869,14 @@ render: `GD` is $1 - \theta$ from $\mathbf{f}$ over the selected hybrids
 Caballero & Toro partition, and both reduce to
 $\overline{\bar p_k^2 + (1 - \bar p_k)^2}$ with $\bar p$ the usage-weighted
 merged frequency, because under A2 a hybrid's marker row is the average of its
-two parents'. It is the same identity as $He = GD_T$ in @sec-era-fhom, and
-`GD`, `GD_T` and Nei's $He$ [@nei1973] are one number on this germplasm. The columns that
+two parents'. It is the same identity as $H_e = GD_T$ in @sec-era-fhom, and
+`GD`, `GD_T` and Nei's $H_e$ [@nei1973] are one number on this germplasm. The columns that
 *are* a different quantity are $GD_{BS}$ and $F_{ST}$: both are built from
 $\tilde f = (\theta_A + \theta_B)/2$, which no hybrid-level average can
 reproduce, and both are read in @tbl-era-pools and @tbl-era-s1-identity.
 
-Result. Truncation on the index costs
+Result (data seed 1, one founder draw; the twenty-draw counts are in
+@tbl-era-step6-seeds). Truncation on the index costs
 `r fmt(100 * (1 - pr["truncation", "GD"] / null60$gd_ref), 1)`% of gene
 diversity against the random baseline -- the $\alpha$ of @sec-catalogue, here
 against `gd_ref` = `r fmt(null60$gd_ref, 4)`, the mean gene diversity of the
@@ -1714,24 +1892,132 @@ in `r pr["truncation", "max_line"]` of the 60 hybrids.
 The dangerous column is $F_{ST}$. It *rises* from
 `r fmt(pr["max_div", "F_ST"], 4)` to
 `r fmt(pr["truncation", "F_ST"], 4)` under truncation, and so does $GD_{BS}$.
-Read as divergence, that looks like a gain in heterosis potential. It is not: by
-the Caballero & Toro definitions `gd_partition()` implements
+Read as divergence, the rise is real arithmetic, and this chapter reads nothing
+more into it (A7). By the Caballero & Toro definitions `gd_partition()` implements
 [@caballero2002], $GD_{BS} = \tilde f - \bar f$ with
 $\tilde f = (\theta_A + \theta_B)/2$ and
 $\bar f = (\theta_A + 2\theta_{AB} + \theta_B)/4$, so concentrating usage inside
-*one* pool raises $\tilde f$ about twice as fast as it raises $\bar f$ (exactly so at fixed
+*one* pool (either) raises $\tilde f$ about twice as fast as it raises $\bar f$ (exactly so at fixed
 $\theta_{AB}$, which also moves) and therefore
 raises the between-pool component -- even though the two pools' lines are
 unchanged and their coancestry matrix $\mathbf{f}^L$ is fixed. All that moved is
-the weight the selection puts on each line. $F_{ST}$ then divides by a $GD_T$
+the weight the selection puts on each line. $GD_{BS}$ is also the smaller term in
+@tbl-era-pools, between `r fmt(min(pr[, "GD_BS"]), 4)` and `r fmt(max(pr[, "GD_BS"]), 4)`
+against `r fmt(min(pr[, "GD_T"]), 4)` to `r fmt(max(pr[, "GD_T"]), 4)` for $GD_T$,
+and the hybrid-level quantity that carries the heterozygosity of the product,
+realised F1 heterozygosity, has for truncation a z against the random null of
+`r fmt(z_two["truncation", "F1_het"], 2)` on this draw and below zero on
+`r sum(seed_z[, "z_trunc_F1het"] < 0)` of the twenty draws of @tbl-era-seeds-z, so
+the rise of $GD_{BS}$ under truncation is not shown to be a gain in it. $F_{ST}$ then divides by a $GD_T$
 that fell at the same time -- the `GD_T` column of @tbl-era-pools, from
 `r fmt(pr["max_div", "GD_T"], 4)` to `r fmt(pr["truncation", "GD_T"], 4)` -- which
-amplifies the artefact: the numerator rises by
+amplifies the rise: the numerator rises by
 `r fmt(100 * (pr["truncation", "GD_BS"] / pr["max_div", "GD_BS"] - 1), 0)`% while
 the denominator falls by
 `r fmt(100 * (1 - pr["truncation", "GD_T"] / pr["max_div", "GD_T"]), 0)`%. A
 within-pool collapse and a genuine divergence are indistinguishable in $F_{ST}$,
 and only the separate $\theta_A$, $\theta_B$ columns tell them apart.
+
+The pattern is not specific to one pool. @tbl-era-usage-concentration concentrates
+line usage on five equal-weight lines in pool A only, in pool B only and in both,
+against the uniform usage of the full factorial, on the line coancestry of this
+data set; each row is the complete factorial of the stated lines, so usage is
+uniform within each group of lines:
+
+```{r}
+#| label: tbl-era-usage-concentration
+#| tbl-cap: "Concentration of line usage on five lines (the first five of each pool) against uniform usage over all lines, on the line coancestry of the teaching-scale data (seed 1): hybrids = all crosses of the stated lines. uniform: 25 x 25 lines; A_only: five pool-A lines x 25 pool-B lines; B_only: 25 x 5; both: 5 x 5. GD_T, GD_BS, F_ST from `gd_partition()`. Dimensionless."
+lA <- which(ctx$pool == "A"); lB <- which(ctx$pool == "B")
+conc <- function(la, lb) {
+  i <- which(ctx$ped$a %in% la & ctx$ped$b %in% lb)
+  gd_partition(i, ctx)[c("GD_T", "GD_BS", "F_ST")]
+}
+uc <- rbind(uniform = conc(lA, lB), A_only = conc(lA[1:5], lB),
+            B_only = conc(lA, lB[1:5]), both = conc(lA[1:5], lB[1:5]))
+# The same on 20 random choices of five lines per pool: F_ST up and GD_T down vs uniform.
+set.seed(41)
+uc_rand <- t(vapply(1:20, function(s) {
+  la <- sample(lA, 5); lb <- sample(lB, 5)
+  r <- rbind(A_only = conc(la, lB), B_only = conc(lA, lb), both = conc(la, lb))
+  c(r[, "F_ST"] > uc["uniform", "F_ST"], r[, "GD_T"] < uc["uniform", "GD_T"])
+}, logical(6)))
+stopifnot(all(uc[-1, "F_ST"] > uc["uniform", "F_ST"]),
+          all(uc[-1, "GD_T"] < uc["uniform", "GD_T"]), all(uc_rand))
+fmt(as.data.frame(uc), 4)
+```
+
+Result. With usage concentrated on five lines, $F_{ST}$ rises and $GD_T$ falls
+against uniform usage in all three arms (@tbl-era-usage-concentration), and the same
+holds in all 120 comparisons (20 random choices of the five lines, three arms, both
+quantities; seed 41), all inside the one founder draw of data seed 1, so they are
+repeats of the line choice and not replicates of the draw.
+Interpretation: $F_{ST}$ rising while $GD_T$ falls is what within-pool concentration
+produces in pool A, in pool B or in both, so the pattern does not say which pool, and
+only $\theta_A$ and $\theta_B$ do. It is the arithmetic of usage weights on
+this line coancestry; no drift of the pools' frequencies enters it, and it is not
+evidence about divergence.
+
+The twenty founder draws behind the pool table (data seeds 1 to 20, as in
+@tbl-era-seeds-z) bound what a single draw says. The attribution of the $GD_{BS}$
+rise to concentration of usage, and not to *which* lines are used, is tested by
+permuting the truncation usage counts among the lines of each pool (1000 permutations
+per draw, seed 41), which keeps the concentration and discards line identity (@tbl-era-step6-seeds):
+
+```{r}
+#| label: tbl-era-step6-seeds
+#| tbl-cap: "Pool-table quantities over twenty founder draws (data seeds 1 to 20), 60 hybrids. F_ST_trunc, F_ST_maxdiv: F_ST of truncation and of the max-diversity greedy; GD_BS_trunc: GD_BS of truncation; GD_BS_perm: mean GD_BS of 1000 permutations of the truncation usage counts among the lines of each pool (seed 41); z_perm: GD_BS_trunc against that permutation distribution, in its s.d.; GD_BS_random: mean GD_BS of 100 random 60-hybrid subsets (seed 42). Rows: smallest, median and largest over the twenty draws. Dimensionless."
+step6_draw <- function(cx, n_perm = 1000) {
+  tr <- sel_truncation(cx, 60)
+  pa <- gd_partition(tr, cx)
+  tp <- theta_pools(tr, cx)
+  w  <- line_weights(tr, cx)
+  iA <- which(cx$pool == "A"); iB <- which(cx$pool == "B")
+  gbs <- function(wA, wB)       # GD_BS = (theta_A + theta_B)/4 - theta_AB/2
+    (drop(wA %*% cx$fL %*% wA) + drop(wB %*% cx$fL %*% wB)) / 4 -
+      drop(wA %*% cx$fL %*% wB) / 2
+  stopifnot(isTRUE(all.equal(gbs(w$A, w$B), pa[["GD_BS"]])))
+  set.seed(41)
+  perm <- replicate(n_perm, {
+    wA <- w$A; wA[iA] <- w$A[sample(iA)]
+    wB <- w$B; wB[iB] <- w$B[sample(iB)]
+    gbs(wA, wB)
+  })
+  set.seed(42)
+  rnd <- vapply(1:100, function(b) gd_partition(sample.int(cx$N, 60), cx)[["GD_BS"]], 0)
+  c(F_ST_trunc = pa[["F_ST"]],
+    F_ST_maxdiv = gd_partition(sel_greedy(cx, 60, w = 0), cx)[["F_ST"]],
+    thetaA_gt_thetaB = tp[["theta_A"]] > tp[["theta_B"]],
+    GD_BS_trunc = pa[["GD_BS"]], GD_BS_perm = mean(perm),
+    z_perm = (pa[["GD_BS"]] - mean(perm)) / stats::sd(perm),
+    GD_BS_random = mean(rnd))
+}
+s6 <- t(vapply(1:20, function(s)
+  step6_draw(simulate_data(utils::modifyList(book_cfg, list(seed = s)))), numeric(7)))
+fmt(rbind(min = apply(s6[, -3], 2, min), median = apply(s6[, -3], 2, stats::median),
+          max = apply(s6[, -3], 2, max)), 4)
+```
+
+Result. Over the twenty draws $F_{ST}$ is higher under truncation than under the
+max-diversity plan on `r sum(s6[, "F_ST_trunc"] > s6[, "F_ST_maxdiv"])` of 20, but
+$\theta_A > \theta_B$ under truncation on only `r sum(s6[, "thetaA_gt_thetaB"])` of 20,
+so the pool-A asymmetry quoted from data seed 1 in @tbl-era-pools goes either way across draws.
+The $GD_{BS}$ of truncation is within 2 s.d. of its permutation distribution on
+`r sum(abs(s6[, "z_perm"]) < 2)` of 20 draws (z between `r fmt(min(s6[, "z_perm"]), 1)` and
+`r fmt(max(s6[, "z_perm"]), 1)`), and the permutation mean
+(`r fmt(min(s6[, "GD_BS_perm"]), 3)` to `r fmt(max(s6[, "GD_BS_perm"]), 3)`) lies above the
+random-subset mean (`r fmt(min(s6[, "GD_BS_random"]), 3)` to
+`r fmt(max(s6[, "GD_BS_random"]), 3)`) on `r sum(s6[, "GD_BS_perm"] > s6[, "GD_BS_random"])`
+of 20. Line identity is not zero: the truncation $GD_{BS}$ departs from the permutation
+mean by
+`r fmt(100 * min((s6[, "GD_BS_trunc"] - s6[, "GD_BS_perm"]) / (s6[, "GD_BS_trunc"] - s6[, "GD_BS_random"])), 0)`%
+to `r fmt(100 * max((s6[, "GD_BS_trunc"] - s6[, "GD_BS_perm"]) / (s6[, "GD_BS_trunc"] - s6[, "GD_BS_random"])), 0)`%
+of its excess over the random-subset mean, and `r sum(abs(s6[, "z_perm"]) >= 2)` of 20
+draws lie outside 2 s.d. of the permutation distribution, against about one expected if
+line identity played no part. Interpretation: at this scale the rise of $GD_{BS}$ under
+truncation is mostly the concentration of usage, with a smaller contribution of which
+lines are concentrated on that these twenty draws do not size. What limits it: one scale, one subset size and one selector, and a permutation that
+keeps the usage counts of truncation, which is not a model of how a programme
+would concentrate usage.
 
 The limitation to state here rather than hide: `freq_metrics()` computes its two
 lenses on `ctx$X` against `ctx$p0`, and @sec-era-step1 showed that hybrid base to
@@ -1739,7 +2025,7 @@ be $(p_A + p_B)/2$. So $F_{hom}$ and $F_{drift}$ as this package computes them
 are **pooled over the two pools** and cannot, on their own, tell you which pool
 eroded. The pool-level attribution comes from three other places: $\theta_A$ and
 $\theta_B$ (`theta_pools()`), the effective number of lines used per pool
-(`ne_lines_pool()`), and the pool-level panel `s1_monitor()` returns from the
+(`ne_lines_pool()`), and the pool-level panel `s1_monitor()` (the S1 panel of @sec-stages) returns from the
 line matrix (@tbl-era-s1-monitor):
 
 ```{r}
@@ -1772,8 +2058,10 @@ fmt(data.frame(value = c(
 Note which two agree. `gd_partition()`'s `F_ST` is $GD_{BS}/GD_T$, the Nei
 $G_{ST}$ form and the standardised-variance form of @sec-subdivided
 (@eq-f-stats), and it equals `s1_monitor()`'s `Gst_Nei` to machine precision, and
-also the ratio of marker means $\overline{\Delta p^2/4}\,/\,\overline{\bar p\bar q}$
-(asserted in the chunk of @tbl-era-s1-identity). `Fst_Wright`, in the code's name, is the
+also the ratio of marker means $\overline{y^2/4}\,/\,\overline{\bar p\bar q}$, with
+$y_k = p_{A,k} - p_{B,k}$ the between-pool difference at marker $k$ as in
+@sec-subdivided,
+(asserted in the chunk of @tbl-era-s1-identity). `Fst_Wright`, in the code's name (the $F^{\text{btw}}_{ST}$ of @sec-subdivided), is the
 between-referenced statistic $(\theta_w - \theta_{AB})/(1 - \theta_{AB})$ ($\theta_w$ the census-weighted within-pool and $\theta_{AB}$ the between-pool coancestry; `theta_decompose()` calls the latter `theta_B`, which in `theta_pools()` is within pool B) of
 `R/05_pipeline_metrics.R`; @sec-subdivided records that the book cites no external
 source for it, and the label "Wright" is the code's, not a claim about a paper.
@@ -1781,7 +2069,7 @@ It is `r fmt(s1$Fst_Wright / s1$Gst_Nei, 2)` times larger than `Gst_Nei` on the
 same germplasm. Three quantities are therefore in play and must not be confused:
 the $F_{ST}$ of this chapter ($GD_{BS}/GD_T$, the Nei $G_{ST}$ form, a statistic
 computed on the pools as they stand), `Fst_Wright` (between-referenced), and the
-Balding-Nichols parameter $F_{BN}$ (`fst` of `sim_config`, the divergence by
+Balding-Nichols parameter [@balding1995] $F_{BN}$ (`fst` of `sim_config`, the divergence by
 which the founder pools were *generated*, not a statistic of the sampled lines).
 That is @sec-stages Trap 2, and it is the reason to name the definition in the
 report rather than the symbol.
@@ -1789,16 +2077,28 @@ report rather than the symbol.
 **Call.** `theta_pools()`, `gd_partition()`, `ne_lines_pool()`,
 `max_line_use()`, `ne_parents()` on the selection; `s1_monitor()` on the line
 matrix of each cycle.
-**Check.** $\theta_A$ and $\theta_B$ separately; $F_{ST}$ held in a band, not
-maximised (@sec-stages Trap 3; here $GD_{BS}/GD_T$, definition named in the report), with $GD_{BS}$ and $GD_T$
-reported beside it, since $F_{ST}$ can move through $GD_T$ alone (Warning sign below); the number of distinct lines used per pool.
-**Warning sign.** $F_{ST}$ rising while $GD_T$ falls -- by the
-algebra of this step the signature of a one-pool collapse, as in the `truncation`
-row of @tbl-era-pools (one selection on one draw; how often this holds across
-germplasm is not measured here), not evidence of divergence. An `Ne_lines` asymmetry between pools of the
-size in the `truncation` row of @tbl-era-pools-usage
-(`r fmt(pr["truncation", "Ne_lines_A"], 1)` against
-`r fmt(pr["truncation", "Ne_lines_B"], 1)`).
+
+**Check.** $\theta_A$ and $\theta_B$ separately; $F_{ST}$ not maximised (here
+$GD_{BS}/GD_T$, definition named in the report), with $GD_{BS}$ and $GD_T$
+reported beside it, since $F_{ST}$ can move through $GD_T$ alone (the Warning sign of this step);
+the number of distinct lines used per pool. The recommendation is one-sided:
+@sec-stages Trap 3 says not to push $F_{ST}$ up as a target, and the
+argument behind it (@sec-heterosis, @sec-heterosis-flat) is against a high value
+only; no lower edge, no width and no procedure for a band is established in this
+book.
+
+**Warning sign.** $F_{ST}$ rising while $GD_T$ falls -- by the algebra of this step
+and @tbl-era-usage-concentration the pattern produced by concentrating line usage
+within pool A, within pool B or within both, as in the `truncation` row of
+@tbl-era-pools (one selection on one draw). A loss of within-pool diversity by drift
+in either pool can produce the same pattern, so on its own it is not evidence of
+divergence, and it does not say which pool; the $\theta_A$ and $\theta_B$ columns do.
+Also an `Ne_lines` asymmetry between pools of the size in the `truncation` row of
+@tbl-era-pools-usage (`r fmt(pr["truncation", "Ne_lines_A"], 1)` against
+`r fmt(pr["truncation", "Ne_lines_B"], 1)`); what twenty draws tabulate
+(@tbl-era-step6-seeds) is the sign of $\theta_A - \theta_B$, which goes either way, and
+`Ne_lines` over draws is not tabulated.
+
 **Threshold.** A per-line usage cap is the direct instrument: the `capped` row
 is `sel_greedy(ctx, 60, w = 1, max_use = 4)`, which holds
 $|\theta_A - \theta_B|$ at
@@ -1806,7 +2106,9 @@ $|\theta_A - \theta_B|$ at
 pools above `r fmt(min(pr["capped", c("Ne_lines_A", "Ne_lines_B")]), 1)`
 effective lines, against an index of `r fmt(pr["capped", "index"], 2)` where
 truncation reached `r fmt(pr["truncation", "index"], 2)`. That index difference
-is the price, and @sec-cycles is where it is paid back or not. `max_use`
+is the price. @sec-cycles does not run this arm (truncation with a cap of 4 and no
+budget); it runs caps of 6 and 3 under $\alpha_{\max} = 0.02$ and finds neither
+repaid in index by cycle 15. `max_use`
 defaults to `NULL` everywhere in this package, so the cap is opt-in.
 
 ::: {.callout-tip}
@@ -1817,7 +2119,11 @@ Schemes based on IBD selected many parents in
 optimal-contribution run is delivering high gain with a suspiciously small
 number of parents and $\Delta F$ on target, compute $F_{hom}$ and $F_{drift}$
 separately on a panel **not used** in the management (@sec-era-step5). The
-difference between them is your hidden bill. This book's
+difference between them is what a single-lens report leaves out; that is
+@meuwissen2020's finding for their schemes, and for the plan this chapter runs
+(max-diversity greedy, a `G_0.5` stand-in) the full-panel drift excess is not
+measurable (@sec-era-step2); what its half-panel audit shows is the $F_{hom}$ gap
+between panels (@sec-era-step5). This book's
 implementation is `ne_parents()`, which @sec-case-study reports alongside the
 two lenses for every scenario. @tbl-era-pools and @tbl-era-pools-usage are the small
 version of the same diagnostic: between the `random` and `truncation` rows
@@ -1933,8 +2239,10 @@ $\mathbf{X} = \mathbf{B}\mathbf{G}^L/2$ and
 $\mathbf{J}_{N \times m} - \mathbf{X} = \mathbf{B}(\mathbf{J}_{L \times m} - \mathbf{G}^L)/2$
 both have their columns in that space, and so does $\mathbf{f}$. That is a
 theorem, @eq-era-rank, for any selection and any line genotypes:
+
 $$\mathrm{rank}(\mathbf{f}) \le \mathrm{rank}(\mathbf{B})$$ {#eq-era-rank}
-however many hybrids there are (and also $\le m + 1$, because every column of
+
+The bound holds however many hybrids there are (and also $\le m + 1$, because every column of
 $\mathbf{J} - \mathbf{X}$ is $\mathbf{1}_N$ minus a column of $\mathbf{X}$; that
 second bound is not binding at this scale). The same argument covers `G_0.5`
 $= \tfrac{8}{m}\mathbf{Z}_h\mathbf{Z}_h'$, since
@@ -2006,7 +2314,7 @@ Result. In all five selections the rank of $\mathbf{f}$ equals the rank of the
 parent-usage incidence matrix exactly. On the full factorial that is
 `r rk$rank_f[1]` $= L - 1$ for `r ctx$n_lines` lines, against `r ctx$N` hybrids:
 a deficiency of `r rk$deficiency[1]`, with a smallest eigenvalue at
-`r fmt_sci(ev_min)` (a numerical zero; its digits depend on the BLAS). The `random_20` draw, which uses
+`r fmt_sci(ev_min)` (a numerical zero; its digits depend on the basic linear algebra subprograms (BLAS) library). The `random_20` draw, which uses
 `r rk$lines_used[rk$selection == "random_20"]` lines, is full rank. That is
 generic, not guaranteed: over `r n_draw` independent random 20-hybrid draws
 (seed 33) `r fmt(100 * mean(rk20[, "rank_f"] == 20), 1)`% are full rank, the
@@ -2039,11 +2347,14 @@ and its effect on the optimum is not measured here. See @sec-ocs and @sec-g-sing
 **Call.** `qr()` on the usage incidence matrix, or on $\mathbf{f}$ restricted to
 the candidate set; `eigen(..., only.values = TRUE)` for the spectrum if you want
 the size of the numerical zero.
+
 **Check.** `rank(f) < n_sel`, and how far below.
+
 **Warning sign.** A quadratic-programming solver that returns without error but
 with contributions concentrated on a handful of hybrids: a singular matrix makes
 the objective flat along $N - \mathrm{rank}$ directions, and the solver will pick
 a vertex.
+
 **Threshold.** The added diagonal $\varepsilon$ must exceed the largest magnitude of
 the numerically-zero eigenvalues, here about `r fmt_sci(abs(ev_min), 1)`, by
 several orders of magnitude; $\varepsilon = 0.01$ on a matrix whose diagonal averages
@@ -2062,8 +2373,10 @@ anywhere in this book.
 **Do not maximise marker heterozygosity as an objective.** *Measured here:*
 raising heterozygosity on the monitored panel raises it far less at unmonitored
 loci -- @sec-era-step5 measures a reversal of sign on `r sum(aud20[, "F_hom_audit"] > 0)` of 20 founder draws and a gap above
-the noise of the split on all 20, under linkage equilibrium, which makes it a best
-case. *Their argument, not measured here:* doing so also
+the noise of the split on all 20, under linkage equilibrium; the same step shows that
+the criterion the plan maximised falls off the panel by a similar amount, so that
+reading is the optimism of a maximised criterion as much as a property of the
+homozygosity lens. *Their argument, not measured here:* doing so also
 raises IBD-based inbreeding, because "changes in allele frequency result from
 multiple copies of a subset of base generation alleles, so increasing frequency
 is promoting IBD based inbreeding" [@meuwissen2020, Discussion, Management of
@@ -2141,7 +2454,7 @@ constraint is never enough.
 
 ## Operational checklist
 
-The protocol of @sec-era-protocol, in one column, with the step that implements each item. This
+The protocol of @sec-era-protocol, in one column (@tbl-era-checklist), with the step that implements each item. This
 checklist is keyed to the steps of this chapter and owns the items that have a
 step here (the audit, the rank check, $\Delta F = 1 - e^{\text{slope}}$); the
 end-of-book checklist of @sec-case-study repeats the items that apply to a whole
@@ -2162,10 +2475,12 @@ and allelic richness).
 | Is there a panel of loci **not used in management**, for audit? | @sec-era-step5 |
 | Are $\theta_A$ and $\theta_B$ reported separately, never only $F_{ST}$? | @sec-era-step6 |
 | Is the number of parent lines used per pool biologically plausible? | @sec-era-step6 |
-| Is $F_{ST}$ (here $GD_{BS}/GD_T$) held in a band rather than maximised, with $GD_{BS}$ and $GD_T$ reported beside it? | @sec-era-step6 |
+| Is $F_{ST}$ (here $GD_{BS}/GD_T$) kept from being maximised, with $GD_{BS}$ and $GD_T$ reported beside it (no lower edge or width of a band is established in this book)? | @sec-era-step6 |
 | Is the matrix's rank checked before any inversion, and the added ridge $\varepsilon$ documented? | @sec-era-step7 |
-| Is true genetic variance (or the best estimate of it) being tracked? | @sec-response |
+| Is it recorded that none of the one-locus metrics of this chapter tracks additive genetic variance (a limit of this protocol, not one of its steps)? | @sec-response |
 | Where possible, is an IBD alternative compared in parallel? | @sec-era-transposition |
+
+: Operational checklist of the monitoring protocol: one check per row and the step of @sec-era-protocol, or the section, that implements it. {#tbl-era-checklist}
 
 <!-- reproduce-chapter -->
 

@@ -386,11 +386,13 @@ build_figures <- function(E) {
     title = "Fig 3. Linkage drag: the criterion that actually costs plants",
     cap = paste("Left: TOTAL linkage drag (union of donor segments that",
       "contain some target) in BC3, by number of genes. Right: probability",
-      "of staying below the ceiling of", opt$drag_per_gene, "cM per gene. This is the",
-      "only criterion that still requires a large population in BC1 and BC2 -- and",
-      "that is why the requested savings has a limit. With 3-4 genes not even 400",
-      "plants per generation reach 95%, because each additional gene multiplies",
-      "the cost of the recombinant."),
+      "of keeping the summed drag of all k genes below", opt$drag_per_gene,
+      "* k cM (a pooled ceiling, not a ceiling on each gene). Under rec_bg",
+      paste0("(rec_keep = ", opt$rec_keep, ")"), "this criterion still requires a large",
+      "population in BC1 and BC2; with 3-4 genes the 95% level is not reached",
+      "within the 400 plants per generation of this grid under that index.",
+      "Under rec_drag it is (see the index comparison), so the limit belongs",
+      "to the index, not to the criterion."),
     f = function() {
       par(mfrow = c(1, 2), mar = c(4.4, 4.6, 3.2, 1.2))
       d <- res[res$strategy == "rec_bg" & res$s == 0.60 & res$gen == opt$n_bc, ]
@@ -405,7 +407,7 @@ build_figures <- function(E) {
       }
       legend("topright", paste0(opt$genes_grid, " gene(s)"), col = K_COL[opt$genes_grid],
              lty = 1, lwd = 2, bty = "n", cex = .8,
-             title = paste0("dotted = ceiling (", opt$drag_per_gene, " cM/gene)"))
+             title = paste0("dotted = pooled ceiling (", opt$drag_per_gene, " cM x k)"))
       plot(NA, xlim = c(0, max(opt$n_grid)), ylim = c(0, 1), xaxt = "n",
            xlab = "Plants per generation", ylab = "P( drag <= ceiling )",
            main = "Probability of reaching the ceiling"); ax()
@@ -918,11 +920,11 @@ not the binding constraint, and spending the decisive stage on it is a mistake.
 <code>rec_drag</code> corrects this &mdash; minimise drag among foreground
 positives, break ties on background.</p>',
 html_table(idxcmp, 3), '
-<div class="card good"><b>The ', opt$drag_per_gene, ' cM/gene ceiling for 3 and 4
-genes is reachable by BC3.</b> Earlier versions of this report concluded it was
+<div class="card good"><b>The pooled ', opt$drag_per_gene, ' cM x k ceiling on summed
+drag for 3 and 4 genes is reachable by BC3 under rec_drag.</b> Earlier versions of this report concluded it was
 not, and recommended loosening the ceiling, extending to BC4&ndash;BC5, or
 splitting into two parallel two-gene programs. None of that is necessary: the
-ceiling was a property of the selection index, not of maize. The price is
+ceiling was a property of the selection index (rec_bg at rec_keep = ', opt$rec_keep, '), not of maize. The price is
 1&ndash;2 points of IBD, and the IBD requirement is met in essentially every
 replicate under either rule, so the trade costs nothing that binds.</div>
 
@@ -1303,7 +1305,7 @@ main <- function() {
 
   cat("=== MABC multi-gene: 1 to 4 recessive genes, target up to BC", opt$n_bc, " ===\n", sep = "")
   cat(sprintf("Targets: %s\n", paste(TARGETS$label[opt$genes_grid], collapse = " | ")))
-  cat(sprintf("Criterion P >= %.2f | drag ceiling %g cM/gene | %d plants in BCnF2\n\n",
+  cat(sprintf("Criterion P >= %.2f | pooled drag ceiling %g cM x k | %d plants in BCnF2\n\n",
               opt$P_crit, opt$drag_per_gene, opt$n_keep_f2))
 
   t0 <- Sys.time(); E <- run_experiment(opt)

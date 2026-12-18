@@ -12,6 +12,15 @@ n_rep         <- 48   # paired founder draws
 n_split_draws <- 20   # founder draws per split time
 n_dh_gca      <- 10   # DH lines per founder for the GCA measurement
 n_hyb_sel     <- 8    # hybrids kept by stage2_select()
+# fmt() for a table whose row names carry the labels: move them into a named
+# first column, so that the header cell is not blank
+fmt_rn <- function(x, header, digits = 4) {
+  x <- fmt(x, digits)
+  out <- cbind(rownames(x), x)
+  names(out)[1] <- header
+  rownames(out) <- NULL
+  out
+}
 # the statistics tested in tbl-alphasimr-paired: their number is the multiplicity
 metrics <- c("mean_tc_A", "mean_tc_B", "hybrid_meanG", "gd_A", "gd_B",
              "gd_elite_mean", "gd_pool_A", "gd_pool_B", "gd_pool_mean",
@@ -24,8 +33,8 @@ cfg_note <- paste0(rrs_cfg[["n_pool_A"]], " + ", rrs_cfg[["n_pool_B"]], " founde
                    " sites, every site a QTL")
 cap_split <- paste0("Founder pools from `runMacs2()` at four split times (`split`, coalescent generations since the two demes stopped exchanging migrants), ",
   n_split_draws, " independent founder draws per split time; ", cfg_note, " (outbred founders); row `split_<s>` is split time s. ",
-  founder_note, " (a) `F_ST`, `GD_T`, `GD_BS` of the partition of @caballero2002, and the divergence share of expected heterosis. (b) Between-draw s.d. of the columns of (a). (c) Fraction of sites monomorphic in pool A (`mono_A`) and pool B (`mono_B`) and fixed for opposite alleles (`fixed_diff`); the parts of `GD_T` (in (a)) carried by the fixed sites (`GD_T_fixed`) and by all others (`GD_T_other`); pooled minor-allele frequency (`maf_pooled`). (d) Variance of the exact GCA of ",
-  n_dh_gca, " pool-A DH lines per founder against the pool-B DH lines, its additive part, its dominance part and twice their covariance (squared trait units); `GCA_dominance_share`: dominance part over total; `cor_perse_GCA`: correlation of a line's own genetic value with its GCA. (e) Between-draw s.d. of the columns of (d).")
+  founder_note, " (a) `F_ST`, `GD_T`, `GD_BS` of the partition of @caballero2002, and the divergence share of expected heterosis. (b) Between-draw s.d. of the columns of (a). (c) Fraction of sites monomorphic in pool A (`mono_A`) and pool B (`mono_B`) and fixed for opposite alleles (`fixed_diff`); the parts of `GD_T` (in (a)) carried by the fixed sites (`GD_T_fixed`) and by all others (`GD_T_other`); pooled minor-allele frequency (`maf_pooled`) and fraction of sites monomorphic in the pooled sample (`mono_pooled`). (d) Variance of the exact GCA of ",
+  n_dh_gca, " pool-A DH lines per founder against the pool-B DH lines, its additive part, its dominance part and twice their covariance (squared units of a trait rescaled draw by draw, Step 8 text); `GCA_dominance_share`: dominance part over total; `cor_perse_GCA`: correlation of a line's own genetic value with its GCA. (e) Between-draw s.d. of the columns of (d).")
 cap_contrast <- paste0("Contrast of two statistics of @tbl-alphasimr-split-4 between the largest (`split` = 1000) and the smallest (`split` = 0) split time: mean over the ",
   n_split_draws, " draws at each, their difference, the unpaired standard error of the difference, and $t$ = difference / s.e. (draws independent between split times).")
 cap_cycle1 <- paste0("Summary of one reciprocal recurrent selection cycle (`alphasimr_rrs_cycle()`, seed 11) on the founder pools of Step 8: ",
@@ -41,7 +50,7 @@ cap_loss <- paste0("Relative loss of gene diversity of the recombined pools from
   ", (cycle 0 - cycle ", rrs_cfg[["n_cycles"]], ") / cycle 0, mean and s.d. over the ", n_rep, " founder draws, per pool and arm. ", founder_note)
 cap_pipeline <- paste0("`alphasimr_pipeline(rrs_cfg)` on one founder draw (that call uses the same seed as replicate 1; whether it returns the same founders was not established, Step 1), and `stage2_select()` on the stage-1 contract it returns. ",
   founder_note, " (a) Columns as in @tbl-alphasimr-cycle1. (b) `stage2_select()` with `n_sel` = ", n_hyb_sel, " of the ",
-  rrs_cfg[["n_sel"]]^2, " elite hybrids, one row per scenario: `alpha`, the diversity-loss budget; `GD`, `GD_BS`, `F_ST` of the selected set; `index`, the mean selection index of the selected set.")
+  rrs_cfg[["n_sel"]]^2, " elite hybrids, one row per scenario: `alpha`, the realised diversity loss of the selected set against the random-subset reference, (`gd_ref` - `GD`)/`gd_ref` (the budget `alpha_max` is not printed; it is carried in the scenario name as a percentage, `DE_alpha_<100 alpha_max>`); `GD`, `GD_BS`, `F_ST` of the selected set; `index`, the mean selection index of the selected set.")
 ```
 
 @sec-simulating-crosses built the `{X, f, hybrids, fL}` contract with a
@@ -67,29 +76,38 @@ AlphaSimR [@gaynor2021], written out in the primitive calls -- `runMacs()`,
 `setPheno()`, `selectInd()` -- with a plant breeder's reading of each argument
 and a measurement at each step. Step 8 assembles those primitives into RRS,
 replicates it against a paired no-selection control, and shows that the same
-stage-1 contract comes out the other end, so `stage2_select()` runs on it
-exactly as it does on the book's own simulated data.
+stage-1 contract comes out the other end, so `stage2_select()` accepts it without
+modification. That last statement is a smoke test of the interface (the row
+count of the contract and a call that returns); the contract's value-range and
+symmetry checks are in `tests/testthat/test-alphasimr.R`, not in this chapter.
 
 **Why this machinery, and why it has no counterpart in a self-pollinated
-programme.** In an autogamous (self-pollinated) crop -- wheat, rice, soybean,
-common bean -- recombination happens once, in the F1, and the programme then
-narrows a segregating population toward homozygosity by selfing or
-single-seed descent, selecting throughout on a line's own (per se) phenotype,
+programme whose product is a released inbred line.** In an autogamous
+(self-pollinated) crop -- wheat, rice, soybean, common bean -- recombination
+happens once, in the F1, and the programme then narrows a segregating
+population toward homozygosity by selfing or single-seed descent, selecting
+on a line's own (per se) phenotype,
 because a self-pollinated genotype breeds true and its own performance *is*
 what a farmer will grow: the released variety is very often the same
-homozygous line the breeder selected. @sec-programme, later in the Evidence and
+homozygous line the breeder selected. @sec-programme, in the Evidence and
 practice part, builds exactly that programme with the same AlphaSimR
 primitives -- `makeDH()`, `setPheno()`, `selectInd()` -- and can be read
 against this one, step by step.
-None of Steps 2, 4 and
-6 below would have a job there: there is no dominance for per se selection to
+The contrast drawn here is for the released, fully inbred line as the
+product. It does not describe the segregating generations of such a programme
+(the F2 to F5 rows of @tbl-alphasimr-selfing have `sdG` > 0), nor
+self-pollinated crops that are sold as hybrids (hybrid rice, sorghum), which do
+use testcrosses and combining ability. For a programme whose product is the
+released inbred line, none of Steps 2, 4 and
+6 would have a job: there is no dominance for per se selection among
+those lines to
 be blind to (an inbred line's value is its additive merit alone -- Step 3
 makes this an identity, `varD = 0` on a homozygous panel, to rounding in the numbers), no tester
 to cross a candidate onto, no general or specific combining ability to
 estimate [@sprague1942], and no second, deliberately divergent population to
 keep apart, because there is only one gene pool, not two heterotic ones held
-apart on purpose. What follows instead is specific to an allogamous,
-hybrid-product crop: the inbred line is not the product, the F1 is (Step 5);
+apart on purpose. What follows instead is specific to a hybrid-product crop,
+here an allogamous one: the inbred line is not the product, the F1 is (Step 5);
 a line's breeding value depends on which pool it will be crossed to, not on
 itself alone (Step 6's tester dependence); and the trait improvement a
 programme has made is realised only in a cross remade every season, never in
@@ -210,7 +228,7 @@ is a count of one, and whether it repeats on another render is not recorded
 here); whether `runMacs2()` does, which this chunk never calls and Step 8
 uses; and why. A hypothesis, untested in this chapter, is that the output of
 the multithreaded coalescent depends on thread scheduling (the `nThreads`
-argument of `runMacs()`); nothing below depends on it.
+argument of `runMacs()`); nothing in this chapter depends on it.
 
 (The `seconds_per_call` column is wall clock and will differ on your machine
 and between renders. `runMacs()` takes seconds; `quickHaplo()`, timed over
@@ -237,7 +255,7 @@ neither answer, and follows three rules that hold whichever is true:
    them twice and, if founders can differ between calls, the two arms start
    from different founders and the comparison measures the founders as much as
    the schemes. @sec-limits' linked arm is built this way, and so is Step 8's
-   paired control below.
+   paired control.
 2. **Seed immediately before each founder draw**, not once at the top, so that
    a founder draw does not inherit the stream of whatever ran before it.
 3. **Save what you cannot reseed.** `saveRDS(founderGenomes, ...)` is the only
@@ -285,7 +303,7 @@ set.seed(3); lq <- ldstat(quickHaplo(nInd = 100, nChr = 5, segSites = 200,
                                      inbred = TRUE))
 set.seed(3); lm_ <- ldstat(runMacs(nInd = 100, nChr = 5, segSites = 200,
                                    inbred = TRUE, species = "MAIZE"))
-fmt(rbind(quickHaplo = lq, runMacs = lm_))
+fmt_rn(rbind(quickHaplo = lq, runMacs = lm_), "engine")
 ```
 
 `adjacent` is the mean `r^2` between neighbouring sites on the same
@@ -317,7 +335,7 @@ the DNA lottery take R's stream from Step 2's `set.seed()` through chunk
 order, so they are reproducible as part of this chapter's execution order,
 not on their own. With that in place, two independent executions agree on
 every number in Steps 1 to 7 except the wall-clock seconds and the `runMacs`
-rows, whose repeatability is the open question above.
+rows, whose repeatability is the open question of @tbl-alphasimr-engines.
 
 The policy this chapter follows does not need that question answered:
 
@@ -325,7 +343,7 @@ The policy this chapter follows does not need that question answered:
   teach the arithmetic of dominance, heterosis and response, where founder LD
   is not the point, and in exchange every number printed is reproducible from
   a clean clone. AlphaSimR still applies a real genetic map and real meiosis to
-  every descendant, so linkage and the Bulmer effect of @sec-limits still
+  every descendant, so linkage and the Bulmer effect [@bulmer1971; see @sec-limits] still
   operate -- only the founders' *history* is stylised.
 - **`runMacs2(split = )` in Step 8.** There the divergence between two heterotic
   pools *is* the object of study, and no amount of speed compensates for not
@@ -341,7 +359,7 @@ in that respect.
 
 ## Step 2 -- `SimParam`, and defining a trait with dominance
 
-`SimParam` holds everything global: the genetic map, which sites are quantitative trait loci (QTL), the
+`SimParam` holds everything global: the genetic map, which sites are QTL, the
 trait effects, the error variances. It is an R6 object, so its methods are
 called with `$`, and a variable named `SP` is picked up automatically by every
 AlphaSimR function that needs it.
@@ -404,7 +422,7 @@ equation number is attributed here, the scale is stated in full) and $d_k \in
 \mathbb{R}$ the dominance effect, the departure of the heterozygote from that
 midpoint (a property of the locus, as in @sec-heterosis-dk-meaning; not
 Fisher's statistical dominance deviation, a property of a population, which is
-what `varD` and `genicVarD` below measure). @eq-alphasimr-gv is the model of @sec-heterosis with AlphaSimR's coding, and the
+what `varD` and `genicVarD` of @tbl-alphasimr-varcomp measure). @eq-alphasimr-gv is the model of @sec-heterosis with AlphaSimR's coding, and the
 chunk checks it rather than trusts it:
 
 ```{r}
@@ -424,8 +442,10 @@ additivity, $\delta_k = 1$ complete dominance, $\delta_k > 1$ overdominance,
 and a *positive mean* is directional dominance: on average the heterozygote
 sits above the homozygote midpoint, whichever allele is favourable. Directional
 dominance is what makes heterosis positive and inbreeding depression a loss on
-the trait scale; the presence of inbreeding depression is itself the evidence
-for it [@mackay2020], and maize grain yield is generally reported to show large inbreeding
+the trait scale; the presence of inbreeding depression is the evidence for
+it that @mackay2020 call easy to find (epistatic gene action can also produce
+inbreeding depression, so it is evidence for directional dominance, not a proof
+of it), and maize grain yield is generally reported to show large inbreeding
 depression (@hallauer2010 is the maize reference; no page is cited, as the
 book was not available to check one). @tbl-alphasimr-dd compares the requested and the realised
 dominance degrees.
@@ -457,11 +477,16 @@ The environmental variance has two routes, and plant breeders use the second:
   genetic variance (here `r fmt(SP$varE, 2)`), and every later `setPheno()`
   reuses it.
 - `setPheno(varE = , reps = )` sets it per call. **`reps` is the plant idiom for
-  locations**: `varE` is the plot-level error, and a genotype scored in `reps`
+  locations; in this chapter it means replicate plots of one environment**:
+  `varE` is the plot-level error, and a genotype scored in `reps`
   plots has its error variance divided by `reps`, so the phenotype is an
   entry mean. That is how a staged programme raises selection accuracy from
   one stage to the next without ever changing the trait's heritability -- the
   mechanism @sec-programme is built on, and the one Step 6 uses for testers.
+  The traits here have no genotype-by-environment term, so a replicate is an
+  independent draw of plot error only and not an independent location; the
+  $\sigma^2_e/(t\,r)$ of @eq-alphasimr-accuracy holds because there is no
+  location effect (@sec-programme adds one).
 
 ## Step 3 -- The base population, and where the variance components live
 
@@ -530,16 +555,16 @@ c(varA = varA_f, varA_LE = varA_LE, ratio_LE = ratio_LE,
 
 `varA` is the realised additive variance; `genicVarA` is what it would be if the
 loci were independent and in Hardy-Weinberg proportions. Their ratio is the
-whole subject of @sec-limits. "Genic variance" has two definitions in the book,
+quantity @sec-limits measures across cycles. "Genic variance" has two definitions in the book,
 and they are not interchangeable. The package's `genic_var()`
 (@eq-response-genic, @sec-response-genic) is $\sum_k \beta_k^2 \operatorname{Var}(x_k)$
 with the *observed* per-locus variance of the genotype matrix it is given, so a
 ratio of the realised variance to it isolates the covariance between loci.
-AlphaSimR's `genicVarA` is $\sum_k 2 p_k q_k \alpha_k^2$ (below), the
+AlphaSimR's `genicVarA` is $\sum_k 2 p_k q_k \alpha_k^2$ (asserted in @tbl-alphasimr-hw), the
 Hardy-Weinberg expectation with the average effect $\alpha_k$, so a ratio to it
 carries the homozygosity of the population as well. The two coincide only for
-an additive trait in Hardy-Weinberg proportions; on the inbred panel below
-they differ by about the factor the next paragraph separates. This chapter
+an additive trait in Hardy-Weinberg proportions; on the inbred panel of @tbl-alphasimr-varcomp
+they differ by about the factor that the chunk `alphasimr-varA-LE` separates. This chapter
 uses AlphaSimR's.
 
 The founders' ratio of `r fmt(vtab[["ratio"]][1], 2)` has two parts, and the
@@ -552,27 +577,33 @@ $= \sum_k 4 p_k q_k a_k^2 =$ `r fmt(varA_LE, 4)`, against a genic value of
 and the frequencies. That part is **inbreeding** -- a homozygous population
 has per-locus variance `4pq` where a Hardy-Weinberg one has `2pq`. It is close
 to 2 and not exactly 2 because `genicVarA` is written with the Hardy-Weinberg
-average effect $\alpha_k = a_k + d_k (q_k - p_k)$ defined below, whereas the
+average effect $\alpha_k = a_k + d_k (q_k - p_k)$, whereas the
 homozygous lines carry $a_k$; twice the genic value equals `varA_LE` only
 where $d_k (q_k - p_k) = 0$ at every locus. The remainder,
 `varA_LD = varA - varA_LE` $=$ `r fmt(varA_LD, 4)`, or `r fmt(ratio_LD, 2)`
-in ratio units, is sampling (gametic-phase) disequilibrium among only 60
-founders' worth of gametes. Three rounds of random mating restore
-Hardy-Weinberg and pull the ratio to `r fmt(vtab[["ratio"]][2], 2)`; what
-remains is that same disequilibrium. A ratio away from 1 in an *outbred*
-population is the gametic-phase disequilibrium @sec-response defines and
-@sec-limits measures; a ratio away from 1 in an inbred one is mostly the
-homozygosity.
+in ratio units, is the covariance between loci in a sample of only 60
+founders' worth of gametes (sampling disequilibrium; the chunk does not
+decompose it further). Three rounds of random mating restore
+Hardy-Weinberg proportions and pull the ratio to `r fmt(vtab[["ratio"]][2], 2)`.
+This chapter does not measure how much of the departure of that ratio from 1 is
+residual disequilibrium and how much is finite-sample difference between
+`varA` and a Hardy-Weinberg genic variance. In an *outbred* population in
+Hardy-Weinberg proportions a ratio away from 1 is mostly covariance between the
+loci's average effects, the quantity @sec-limits measures across cycles; it is
+not the covariance term of @eq-response-ld, which @sec-response defines
+relative to the observed per-locus variance and calls gametic-phase
+disequilibrium when selection produced it. In an inbred population a ratio
+away from 1 is mostly the homozygosity.
 
 The dominance columns carry the hybrid lesson. **`varD` among the inbred
 founders is zero to rounding** (`r fmt_sci(vtab[["varD"]][1])`, asserted
-below `1e-10` in the chunk above): a homozygous line has no heterozygous locus, so its dominance
+to be less than `1e-10` in the chunk of @tbl-alphasimr-varcomp): a homozygous line has no heterozygous locus, so its dominance
 contribution is zero whatever $d_k$ is, and no amount of per se evaluation of inbred lines can see dominance. This
 single identity is the operational reason an autogamous programme stops at
 per se selection and never needs a testcross: its released lines are exactly
-this "founders" row, `varD = 0` for the whole life of the programme, so a
+this "founders" row, `varD = 0` among released lines, so a
 line's genetic value equals its breeding value up to a constant common to all
-lines (the `bv()` assertion above: $G_i - \sum_k a_k (x_{ik} - 2p_k) = \mu_0 +
+lines (the `bv()` assertion of the `alphasimr-varA-LE` chunk: $G_i - \sum_k a_k (x_{ik} - 2p_k) = \mu_0 +
 \sum_k a_k (2p_k - 1)$), and its per se phenotype is that value plus error.
 After random mating `varD` appears. Two identities make that quantitative. With
 $p_k$ the founders' frequency of the derived allele at QTL $k$ and
@@ -764,9 +795,9 @@ DH standard deviations above the mid-parent, give
 percent. These are the values of this draw of 200 DH lines per cross; the
 ordering is asserted, the percentages are not a constant of the model. Crossing two parents whose favourable alleles
 sit at different loci produces progeny beyond either of them -- transgressive
-segregation, which @mackay2020 treat, with heterosis and inbreeding
-depression, as consequences of one mechanism: favourable alleles dispersed
-between the parents, plus directional dominance -- and how often depends on
+segregation, which @mackay2020 explain by the dispersion of favourable
+alleles between the parents, and heterosis by the same dispersion together with
+directional dominance -- and how often depends on
 the gap between the parents relative to the segregation variance, not on a
 constant.
 
@@ -797,7 +828,7 @@ $$\mathbb{E}[M_{F_t}] \;=\; \tfrac{1}{2}(G_i + G_j) + H_{ij}\,(1/2)^{t-1}$$ {#eq
 
 with $H_{ij}$ the F1 heterosis of @eq-alphasimr-hij. The index $t$ counts
 generations from the F1 ($t = 1$), so this is the halving of heterozygosity per selfing of
-@sec-hp-inbreeding with its index shifted by one, and @sec-sizing-verify checks
+@sec-hp-cycle with its index shifted by one, and @sec-sizing-verify checks
 the per-plant heterozygosity against it by simulation. At $t = 2$ this is the classical
 result that the F2 retains half the F1 heterosis, $H_{F2} = \tfrac{1}{2} H_{F1}$,
 which @falconer1996 derive in Ch. 14 for the F2 of a cross between two
@@ -865,8 +896,9 @@ one $F_{t-1}$ plant -- so successive rows are correlated, and the table is
 `r n_f1` lineages checked at seven generations, not seven independent samples.
 Nothing about the parents changed; the loss is the heterozygosity
 being halved, times $d$. This is why hybrid seed is remade from the two inbred
-parents every season and why a maize F2 crop yields visibly less than the F1
-it was saved from.
+parents every season, and it is what makes an F2 crop yield less than the F1
+it was saved from: in this simulation the F2 mean falls by half the F1 heterosis (no
+field yield loss is cited, and the model is not calibrated to maize).
 
 `sdG`: the F1 has none and the F2 has plenty. The F2 is not a variety; it is a
 segregating population, and a uniform, high-yielding one cannot be recovered
@@ -947,7 +979,7 @@ checks: there the response is the genetic selection differential of the selected
 hybrids, not a transmitted change, whereas here `R_observed` is the realised
 change in *genetic* mean between the selected parents' random-mated progeny and
 the starting population, which is what the prediction is a prediction of. The
-letter $r$ also names the number of locations in the next subsection; it is
+letter $r$ also names the number of locations in @sec-alphasimr-testers; it is
 the accuracy only in this subsection.
 
 `gap_mean` is the paired difference between the observed response and
@@ -1012,7 +1044,7 @@ specific combining ability exist as concepts. The
 quantity being estimated is the line's **general combining ability** (GCA), the
 average performance of its crosses expressed as a deviation from the mean of
 all crosses (the concept is that of @sprague1942, whose paper the book does not
-quote; the wording and @eq-alphasimr-gca below are this chapter's); what a particular cross does beyond the sum of its
+quote; the wording and @eq-alphasimr-gca are this chapter's); what a particular cross does beyond the sum of its
 two parents' GCAs is the specific combining ability (SCA). Reciprocal
 recurrent selection, as this chapter uses the term, ranks the lines of each pool
 on their testcrosses to the other pool: a line's score is its GCA against that
@@ -1088,10 +1120,11 @@ Step 8 separates the two routes: its `split = 0` row has a coalescent
 frequency spectrum and no divergence, and the sweep measures what divergence
 adds to that.
 
-### How many testers, how many locations
+### How many testers, how many locations {#sec-alphasimr-testers}
 
 A programme cannot cross every candidate to every line of the other pool. It
-uses $t$ testers and $r$ locations ($t$ is the $k$ of the mating-design
+uses $t$ testers and $r$ locations (replicate plots of one environment here, as
+in Step 2; $t$ is the $k$ of the mating-design
 notation of @sec-notation, renamed because $k$ indexes QTL here; it is not the
 selfing generation of @eq-alphasimr-selfing nor a Student $t$), and the estimate of $g^A_i$ is the
 mean phenotype of the line's $t$ testcrosses, each an entry mean over $r$
@@ -1115,7 +1148,7 @@ v_e = \frac{\sigma^2_e}{t\,r}$$ {#eq-alphasimr-accuracy}
 where $v_g$ is the sample variance ($n_A - 1$ divisor) of the candidates'
 true GCA, because the correlation is taken over exactly those $n_A$ points;
 $\sigma^2_{SCA} = \frac{1}{n_A n_B}\sum_{ij} s_{ij}^2$ is the SCA
-variance realised on this factorial (computed above; not the closed form of
+variance realised on this factorial (computed in @tbl-alphasimr-gca; not the closed form of
 @sec-notation for independent lines), $(n_B - t)/(n_B - 1)$ is the
 finite-population correction for $t$ testers drawn without replacement from
 $n_B$, $n_A/(n_A - 1)$ turns the mean of the per-candidate variances of
@@ -1137,11 +1170,14 @@ chapter's $k$ called $t$ here, and as $n_B \to \infty$ it is the
 least-squares $\rho$ of @tbl-mating-quantities (@sec-mating-tester), where
 $c$ crosses per line and $r$ plots per cross play the roles of $t$ and $r$. What
 this chapter adds is the finite-pool and sample-variance factors in $v_s$, the
-plot error through locations, and the measured Jensen term below.
+plot error through replicate plots, and the Jensen term measured in
+@tbl-alphasimr-jensen.
+Whether those two factors matter at this replication is read from
+@tbl-alphasimr-accuracy.
 
 ```{r}
 #| label: tbl-alphasimr-accuracy
-#| tbl-cap: "Accuracy of the testcross GCA estimate of the 30 pool-A lines of Step 4: correlation with their exact GCA against pool B (@eq-alphasimr-gca), for `testers` testers drawn without replacement from the 30 pool-B lines and `reps` locations, over 20 draws of the tester set and of the field error per cell (seeds 301 to 320). `predicted`: @eq-alphasimr-accuracy; `predicted_infinite`: the textbook form (population variances, infinite tester pool); `observed_mean`, `observed_sd`: mean and s.d. of the correlation over the draws; `z`: (`observed_mean` - `predicted`) over `observed_sd`/$\\sqrt{20}$."
+#| tbl-cap: "Accuracy of the testcross GCA estimate of the 30 pool-A lines of Step 4: correlation with their exact GCA against pool B (@eq-alphasimr-gca), for `testers` testers drawn without replacement from the 30 pool-B lines and `reps` replicate plots of one environment (locations in the plant idiom), over 20 draws of the tester set and of the field error per cell (seeds 301 to 320). `predicted`: @eq-alphasimr-accuracy; `predicted_infinite`: the textbook form (population variances, infinite tester pool); `observed_mean`, `observed_sd`: mean and s.d. of the correlation over the draws; `z`: (`observed_mean` - `predicted`) over `observed_sd`/$\\sqrt{20}$."
 grid  <- expand.grid(testers = c(1, 2, 4, 8), reps = c(1, 4))
 n_acc <- 20
 acc   <- sapply(seq_len(n_acc), function(rep) {
@@ -1195,6 +1231,8 @@ acc_max_z <- max(abs(grid[["z"]]))
 acc_max_z_infinite <- max(abs(grid[["observed_mean"]] - grid[["predicted_infinite"]]) /
                             (grid[["observed_sd"]] / sqrt(n_acc)))
 acc_max_gap <- max(abs(grid[["predicted"]] - grid[["predicted_infinite"]]))
+acc_t_unadj <- stats::qt(0.975, n_acc - 1)
+acc_t_bonf  <- stats::qt(1 - 0.05 / (2 * nrow(grid)), n_acc - 1)
 c(max_abs_z = acc_max_z, max_abs_z_infinite = acc_max_z_infinite,
   max_gap_between_predictions = acc_max_gap) |> fmt(3)
 ```
@@ -1227,12 +1265,16 @@ jensen_random_x <- jensen_mc(function()
 names(jensen) <- names(jensen_random_x) <- paste0("t", grid[["testers"]], "_r", grid[["reps"]])
 jensen_max <- max(abs(jensen))
 # cells as rows: eight cells as columns would not fit the page
-fmt(cbind(fixed_candidates = c(jensen, max_abs = jensen_max),
-          random_x = c(jensen_random_x, max_abs = max(abs(jensen_random_x)))), 4)
+fmt_rn(cbind(fixed_candidates = c(jensen, max_abs = jensen_max),
+             random_x = c(jensen_random_x, max_abs = max(abs(jensen_random_x)))),
+       "cell", 4)
 ```
 
-The Jensen term for the design actually run (`fixed_candidates`, `gca_true`
-held fixed at the `r n_A` candidates) is at most `r fmt(jensen_max, 3)` in
+The Jensen term of the Monte Carlo that imitates the design run
+(`fixed_candidates`: `gca_true` held fixed at the `r n_A` candidates, independent
+Gaussian noise of variance $v_s + v_e$ added; a surrogate for $\bar s_i + \bar e_i$,
+whose $\bar s_i$ are not independent across candidates, since they sum to zero
+over them for a given tester set) is at most `r fmt(jensen_max, 3)` in
 absolute value across the eight cells, i.e.
 `r fmt(100 * jensen_max / min(grid[["predicted"]]), 1)` percent of the smallest
 accuracy (accuracies run from `r fmt(min(grid[["predicted"]]), 2)` to
@@ -1242,7 +1284,7 @@ variables, shown only for contrast and not the quantity this chapter's
 statistic carries.
 
 Accuracy rises with both, and the two arguments buy different things. More
-locations shrink only the error term; more testers shrink the error term *and*
+replicate plots shrink only the error term; more testers shrink the error term *and*
 the SCA term, because a line's specific interactions with its testers average
 out. @tbl-alphasimr-accuracy is `r n_acc` draws of the tester set and of the field error
 per cell; the corrected and the textbook predictions differ by at most
@@ -1255,16 +1297,27 @@ two-sided 5 percent point of `t` with `r n_acc - 1` degrees of freedom is
 `r fmt(stats::qt(1 - 0.05 / (2 * nrow(grid)), n_acc - 1), 2)` for the
 `r nrow(grid)` cells (Bonferroni, conservative: the cells share the same
 tester draws), so at this replication the largest `|z|` is
-`r if (acc_max_z < stats::qt(1 - 0.05 / (2 * nrow(grid)), n_acc - 1)) "within both points, and no cell is shown to differ from the prediction" else "beyond at least one of them, and at least one cell differs from the prediction"`. Each
+`r if (acc_max_z < acc_t_unadj) "within both points, and no cell is shown to differ from the prediction" else if (acc_max_z < acc_t_bonf) "beyond the unadjusted point and within the Bonferroni point, so no cell is shown to differ once the number of cells is allowed for" else "beyond both points, and at least one cell differs from the prediction"`.
+That statement has a resolution limit: the standard errors of the observed cell
+means (`observed_sd`/$\sqrt{`r n_acc`}$) run from
+`r fmt(min(grid[["observed_sd"]]) / sqrt(n_acc), 3)` to
+`r fmt(max(grid[["observed_sd"]]) / sqrt(n_acc), 3)`, against a gap between the
+corrected and the textbook prediction of at most `r fmt(acc_max_gap, 3)`; in
+`r sum(grid[["observed_sd"]] / sqrt(n_acc) > abs(grid[["predicted"]] - grid[["predicted_infinite"]]))`
+of the `r nrow(grid)` cells the standard error exceeds the gap of that cell, and
+in those cells `r n_acc` draws cannot tell the two forms apart.
+`r if (acc_max_z < acc_t_bonf) "\"No cell is shown to differ\" is therefore not evidence that the finite-pool and sample-variance factors are needed." else "That at least one cell differs from the prediction is not attributed here to a missing correction factor or to the Monte Carlo surrogate."` `r sum(grid[["z"]] < 0)` of the
+`r nrow(grid)` values of `z` are negative, a sign imbalance this check cannot
+test because the cells share tester draws. Each
 `observed_sd` is across tester sets and error draws, on a fixed set of
 candidates: what a single testcross trial's ranking is worth depends on which
-testers were drawn, not only on how many; with one tester at one location the
+testers were drawn, not only on how many; with one tester and one replicate plot the
 spread across tester sets is
 `r fmt(grid[["observed_sd"]][1] / grid[["observed_mean"]][1], 2)` of the
 accuracy itself.
 
 In the scheme of Step 8 the testers are `r rrs_cfg[["n_testers"]]` individuals
-of the opposite pool and the trials have one location, which puts it in the
+of the opposite pool and each entry has one replicate plot, which puts it in the
 low-accuracy corner of @tbl-alphasimr-accuracy. A real maize programme would use elite
 inbred testers and several locations; @hallauer2010 is the maize reference on
 the choice of tester (cited here without a page, the book not being available
@@ -1315,21 +1368,27 @@ differ in variance and, sharply, in heritability -- the ordinary situation.
 **What the pipeline default is, and what this step is not.** `stage2_select()`
 defaults to `weights = NULL`, equal weight on every trait *after* `build_ctx()`
 standardises each criterion, so the default is the economic weights
-$a_j = 1/\operatorname{sd}(\text{criterion}_j)$. @sec-response (section "What
-`weights = NULL` is assuming") shows that when the criteria are multi-trait best linear unbiased prediction (BLUP)
-predictions of the genetic values that index is the optimum, so the Smith-Hazel
-gap is a property of an index on phenotypic records and not a defect of the
-default. Step 7 is the phenotypic case, and it is not the default: `P` is the
+$a_j = 1/\operatorname{sd}(\text{criterion}_j)$. @sec-response-weights shows that when the criteria are the joint
+multi-trait best linear predictor (BLP) of the genetic values, with means and
+covariance matrices known, weighting them by the economic weights $\mathbf{a}$
+is the optimum for those $\mathbf{a}$, so the Smith-Hazel gap is a property of
+an index on phenotypic records and does not arise for that predictor. That result does not cover
+best linear unbiased prediction (BLUP) with estimated fixed effects or estimated
+covariance matrices, nor predictors that are not joint over the traits, and it
+says nothing in favour of the particular $\mathbf{a}$ of the default
+($a_j = 1/\operatorname{sd}$); it does not by itself exonerate `weights = NULL`.
+Step 7 is the phenotypic case, and it is not the default: `P` is the
 phenotypic covariance matrix, and the weights `a2 = c(1, 1)` are on the raw trait
 units of two traits whose genetic variances are 1 and 4, which are not
-$1/\operatorname{sd}$ weights. The comparisons below (the trait-1 gain and the
+$1/\operatorname{sd}$ weights. The comparisons of @tbl-alphasimr-index (the trait-1 gain and the
 loss of attainable correlation) are therefore statements about indices on
 phenotypes, not about `weights = NULL`. Two reasons the step still belongs
 here. First, the AlphaSimR bridge hands `stage2_select()` phenotypes:
 `alphasimr_to_stage1()` passes `hybrid_pop@pheno`, one plot per hybrid, as the
 trait columns, so the final subsection of Step 8 runs the default on standardised
-testcross phenotypes -- the phenotypic-criteria case that @sec-response does not
-treat, and whose gap to the Smith-Hazel index is not measured here. Second, the
+testcross phenotypes -- the phenotypic-criteria case, which @sec-response names
+(the default is then an index on records) without measuring its gap to the
+Smith-Hazel index, and that gap is not measured here either. Second, the
 step adds to @sec-response a covariance pair realised from a simulated
 population (`corA`, `setVarE()`) rather than an invented one, and a numerical
 check that Smith-Hazel is the maximiser, which @sec-response does not give. The
@@ -1337,8 +1396,8 @@ index functions are those of @sec-response (@tbl-alphasimr-index):
 
 ```{r}
 #| label: tbl-alphasimr-index
-#| tbl-cap: "Three two-trait indices on the population of Step 7 (two additive traits, 80 inbred founders after three rounds of random mating, seed 202; requested genetic correlation -0.4, requested $h^2$ = 0.6 and 0.1) with economic weights (1, 1) on the raw trait units. `Trait1`, `Trait2`: index weights; `gain_trait1`, `gain_trait2`: expected genetic change per unit selection intensity on the index, in trait units; `aggregate`: their sum; `cor_with_H`: correlation of the index with the aggregate genotype. `restricted`: the index holding trait 2 at zero expected gain."
-cor_with_H <- function(w)
+#| tbl-cap: "Three two-trait indices on the population of Step 7 (two additive traits, 80 inbred founders after three rounds of random mating, seed 202; requested genetic correlation -0.4, requested $h^2$ = 0.6 and 0.1) with economic weights (1, 1) on the raw trait units. `Trait1`, `Trait2`: index weights; `gain_trait1`, `gain_trait2`: expected genetic change per unit selection intensity on the index, in trait units; `aggregate`: their sum; `cor_with_W`: correlation of the index with the aggregate genotype $W = \\mathbf{a}'\\mathbf{g}$ (@sec-notation). `restricted`: the index holding trait 2 at zero expected gain."
+cor_with_W <- function(w)
   drop(crossprod(w, G %*% a2)) /
     sqrt(drop(crossprod(w, P %*% w)) * drop(crossprod(a2, G %*% a2)))
 
@@ -1351,17 +1410,17 @@ Bw <- rbind(equal       = a2,
 dG <- t(apply(Bw, 1, function(w) drop(G %*% w) / sqrt(drop(crossprod(w, P %*% w)))))
 colnames(dG) <- c("gain_trait1", "gain_trait2")
 idx_tab <- cbind(Bw, dG, aggregate = rowSums(dG),
-                 cor_with_H = apply(Bw, 1, cor_with_H))
-fmt(idx_tab)
+                 cor_with_W = apply(Bw, 1, cor_with_W))
+fmt_rn(idx_tab, "index")
 stopifnot(isTRUE(all.equal(idx_tab[, "aggregate"],
-                           idx_tab[, "cor_with_H"] * sqrt(drop(crossprod(a2, G %*% a2))),
+                           idx_tab[, "cor_with_W"] * sqrt(drop(crossprod(a2, G %*% a2))),
                            check.attributes = FALSE)),
           abs(idx_tab["restricted", "gain_trait2"]) < 1e-10 * max(abs(dG)))
 ```
 
 `gain_trait1` and `gain_trait2` are the expected genetic change in each trait
 per unit of selection intensity on the index, `G b / sqrt(b' P b)`, and
-`aggregate` is their `a`-weighted sum -- which equals `cor_with_H` times the
+`aggregate` is their `a`-weighted sum -- which equals `cor_with_W` times the
 standard deviation of the aggregate genotype, asserted. Three readings, in the
 order they matter:
 
@@ -1380,7 +1439,7 @@ order they matter:
    is not an eigenvector of `P^-1 G`.
 2. **The cost on the objective is modest here; the composition of the gain is
    not.** Equal weighting loses
-   `r fmt(100 * (1 - idx_tab["equal", "cor_with_H"] / idx_tab["smith_hazel", "cor_with_H"]), 1)`
+   `r fmt(100 * (1 - idx_tab["equal", "cor_with_W"] / idx_tab["smith_hazel", "cor_with_W"]), 1)`
    percent of the attainable correlation with the aggregate genotype. But it
    moves trait 1 by `r fmt(idx_tab["equal", "gain_trait1"], 3)` per unit
    intensity where Smith-Hazel moves it by
@@ -1397,9 +1456,9 @@ order they matter:
    percent of the aggregate. This is a model expectation, `G b / sqrt(b' P b)`
    computed from this population's sample matrices (@eq-response-restricted),
    not a realised change in a selected sample. The form is the restricted index
-   that @sec-response reports from @kempthorne1959, a paper that chapter did not
-   read and whose matrix form it gives as the book's own; this chapter adds no
-   reading of it. @sec-response also lists the four ways an equality
+   that @sec-response reports from @kempthorne1959, whose problem statement that
+   chapter's source check read and whose solution it did not read, giving the matrix
+   form as the book's own; this chapter adds no reading of it. @sec-response also lists the four ways an equality
    restriction on a trait differs from the `alpha` inequality on diversity, and
    that restricting a group coancestry while maximising gain is the lineage of
    @meuwissen2020, not of this index.
@@ -1410,29 +1469,29 @@ check is this chapter's own addition to @sec-response):
 
 ```{r}
 #| label: alphasimr-optim-check
-opt <- stats::optim(c(1, 1), function(w) -cor_with_H(w), method = "BFGS")
-d_opt <- abs(-opt$value - cor_with_H(Bw["smith_hazel", ]))
+opt <- stats::optim(c(1, 1), function(w) -cor_with_W(w), method = "BFGS")
+d_opt <- abs(-opt$value - cor_with_W(Bw["smith_hazel", ]))
 stopifnot(d_opt < 1e-6)           # BFGS tolerance, not machine precision
-c(numerical = -opt$value, smith_hazel = cor_with_H(Bw["smith_hazel", ])) |> fmt(10)
+c(numerical = -opt$value, smith_hazel = cor_with_W(Bw["smith_hazel", ])) |> fmt(10)
 cat("absolute difference:", format(d_opt, digits = 2), "(asserted < 1e-6)\n")
 ```
 
 Multi-trait genomic selection in wheat, balancing yield against protein content
 and quality, is the standing plant example [@michel2019]. In the hybrid scheme
-below only trait 1 enters the ranking; the second trait rides along in the
+of Step 8 only trait 1 enters the ranking; the second trait rides along in the
 contract so that `stage2_select()` has an index to build.
 
 ## Step 8 -- The parts assembled: reciprocal recurrent selection
 
-Everything above was one operation at a time. A breeding scheme is those
+Steps 1 to 7 were one operation at a time. A breeding scheme is those
 operations in a loop, and the loop for two heterotic pools is reciprocal
 recurrent selection: each pool is improved using the *other* pool as tester.
 Doubled-haploid lines are drawn from pool A, testcrossed to pool B (and vice
 versa), the testcross hybrids are phenotyped, and the lines with the best mean
 testcross performance -- the testcross-mean estimate of Step 6 -- are recombined to found
 the next cycle's pool. Elite lines from both pools, at the end, are crossed
-directly to produce the commercial hybrids. It is exactly the asymmetry
-@sec-cycles argues for: selection happens on the hybrid, recycling happens
+directly to produce the commercial hybrids. It is the asymmetry of assumption
+A3 (@sec-hp-cycle): selection happens on the hybrid, recycling happens
 within pool.
 
 ### Founding two pools with a real coalescent history
@@ -1461,10 +1520,18 @@ fmt(data.frame(pool_A = fp[["pop_A"]]@nInd, pool_B = fp[["pop_B"]]@nInd,
 
 Reading `alphasimr_founder_pools()` against Steps 1 and 2, it is
 `runMacs2(nInd = , nChr = , segSites = , split = )` followed by
-`SP$addTraitAD(nQtlPerChr = seg_sites, meanDD = `r rrs_cfg[["mean_dd"]]`,
-varDD = `r rrs_cfg[["var_dd"]]`)` -- the same dominance model as Step 2 -- and
-`SP$setVarE(h2 = `r rrs_cfg[["h2"]]`)`. Two things about it must be said
-before any number is read. **The founders are outbred**: `runMacs2()` is called
+`SP$addTraitAD(nQtlPerChr = seg_sites, mean = 0, var = 1,
+meanDD = `r rrs_cfg[["mean_dd"]]`, varDD = `r rrs_cfg[["var_dd"]]`)` -- the same
+dominance model as Step 2 -- and
+`SP$setVarE(h2 = `r rrs_cfg[["h2"]]`)`. Three things about it must be said
+before any number is read. **The trait is rescaled draw by draw**: `var = 1`
+fixes the additive variance of the founders of *that draw* (`useVarA = TRUE`,
+Step 2), so the effect scale $\sum_k a_k^2$ is redrawn with every founder set and
+absolute variance components (squared trait units) are not on a common scale
+across draws; the statistics that are scale-free by construction are ratios
+within a draw. The paired response differences of @tbl-alphasimr-paired are in each draw's own
+trait units, so their mean and paired s.d. average over draws of different
+scale, and the paired $t$ is a statement about the mean over that mixture. **The founders are outbred**: `runMacs2()` is called
 without `inbred = TRUE`, so each pool is a sample of a random-mating
 population, heterozygous at the fraction of sites given in @tbl-alphasimr-founders
 (`heterozygous_fraction`), as an
@@ -1479,16 +1546,16 @@ number in the rest of the book.
 
 These founders come from `runMacs2()`, and Step 1 did not establish whether
 they repeat from the seed (it measured one pair of `runMacs()` calls and never
-called `runMacs2()`). Everything below is computed from them, so the chapter
+called `runMacs2()`). Everything in Step 8 is computed from them, so the chapter
 does not rely on the founders repeating: it replicates every Step 8
 measurement over independent founder draws, reports the spread, and writes any
 verdict that rests on a `t` near its critical value as the render's.
 
 **What `split` does.** The bridge's default is `split_gen = `r rrs_cfg[["split_gen"]]``.
 The sweep of @tbl-alphasimr-split draws `r n_split_draws` independent founder sets at each of four split
-times and measures three things on each: the partition of @caballero2002
-over the two pools (`ct_partition()`, the general form of `gd_partition()`).
-The partition is the one defined in @eq-gd-partition of @sec-subdivided and is
+times and measures three things on each. The first is the partition of
+@caballero2002 over the two pools (`ct_partition()`, the general form of
+`gd_partition()`). The partition is the one defined in @eq-gd-partition of @sec-subdivided and is
 not re-derived here: with the two pools as the subpopulations,
 $GD_T = 1 - \bar f$ is the total gene diversity ($\bar f$ the census-weighted mean molecular
 coancestry over all pairs of the founder individuals of the two pools, the
@@ -1500,10 +1567,10 @@ component between individuals within a pool, and $GD_{BS}$ the component
 between the two pools (@tbl-gd-partition). $F_{ST} = GD_{BS} / GD_T$ is the
 identity of @eq-ratio-identities, with $F_{ST}$ the statistic of
 @eq-f-stats and not the one referenced to the between-population coancestry
-that @sec-subdivided also records. The share of expected heterosis that the divergence
-term carries (`heterosis_partition()`, @sec-heterosis), and -- the Step 6
-question with divergence -- how much of a DH line's exact GCA against the
-other pool's DH lines its own genetic value can see. For that last one,
+that @sec-subdivided also records. The second is the share of expected heterosis
+that the divergence term carries (`heterosis_partition()`, @sec-heterosis). The
+third is, for the Step 6 question with divergence, how much of a DH line's exact
+GCA against the other pool's DH lines its own genetic value can see. For the third,
 `r n_dh_gca` DH lines are drawn from every founder, the full factorial between
 the two DH sets is made, and the GCA of each pool-A line is split into its
 additive and dominance parts with `heterosis_gca_sca()`; the identity behind
@@ -1535,10 +1602,10 @@ split_draw <- function(split, seed) {
   d_s  <- SP_s$traits[[1]]@domEff
   a_s  <- SP_s$traits[[1]]@addEff
   hp   <- heterosis_partition(pA_s, pB_s, d_s)
-  # Ascertainment: runMacs2() returns sites that segregate in the POOLED
-  # sample, so a site fixed for different alleles in the two pools is kept
-  # and, with equal pool sizes, sits at pooled frequency 1/2 -- the maximum
-  # of 2 p q. GD_T = mean 2 pbar qbar exactly (census weights, equal sizes),
+  # Ascertainment: the sites returned segregate in the POOLED sample
+  # (mono_pooled records it), so a site fixed for different alleles in the two
+  # pools is kept and, with equal pool sizes, sits at pooled frequency 1/2 --
+  # the maximum of 2 p q. GD_T = mean 2 pbar qbar exactly (census weights, equal sizes),
   # so it splits into the part those fixed differences carry and the rest.
   mono_A <- pA_s %in% c(0, 1)
   mono_B <- pB_s %in% c(0, 1)
@@ -1572,6 +1639,7 @@ split_draw <- function(split, seed) {
              GD_T_fixed = sum(h_s[fixed]) / length(h_s),
              GD_T_other = sum(h_s[!fixed]) / length(h_s),
              maf_pooled = mean(pmin(pbar_s, 1 - pbar_s)),
+             mono_pooled = mean(pbar_s %in% c(0, 1)),
              heterosis_divergence_share = hp[["divergence"]] / hp[["total"]],
              GCA_var = stats::var(gca),
              GCA_var_add = stats::var(gca_add),
@@ -1590,14 +1658,14 @@ rownames(sw_mean) <- rownames(sw_sd) <- paste0("split_", sw_mean[["split"]])
 # the split time is carried by the row names
 cols_div <- c("F_ST", "GD_T", "GD_BS", "heterosis_divergence_share")
 cols_asc <- c("mono_A", "mono_B", "fixed_diff", "GD_T_fixed",
-              "GD_T_other", "maf_pooled")
+              "GD_T_other", "maf_pooled", "mono_pooled")
 cols_gca <- c("GCA_var", "GCA_var_add", "GCA_var_dom", "GCA_cov2",
               "GCA_dominance_share", "cor_perse_GCA")
-fmt(sw_mean[, cols_div], 3)
-fmt(sw_sd[, cols_div], 3)
-fmt(sw_mean[, cols_asc], 3)
-fmt(sw_mean[, cols_gca], 3)
-fmt(sw_sd[, cols_gca], 3)
+fmt_rn(sw_mean[, cols_div], "split", 3)
+fmt_rn(sw_sd[, cols_div], "split", 3)
+fmt_rn(sw_mean[, cols_asc], "split", 3)
+fmt_rn(sw_mean[, cols_gca], "split", 3)
+fmt_rn(sw_sd[, cols_gca], "split", 3)
 ```
 
 ```{r}
@@ -1613,20 +1681,13 @@ contrast <- function(m) {
 }
 ctr <- rbind(GCA_dominance_share = contrast("GCA_dominance_share"),
              cor_perse_GCA       = contrast("cor_perse_GCA"))
-fmt(ctr, 3)
+fmt_rn(ctr, "statistic", 3)
 ```
 
 ```{r}
 #| echo: false
-# prose helpers: the ratio var(dom)/var(GCA) with only one part moved from
-# its split-0 to its split-1000 value (covariance held at split 0), and the
-# covariance term in standard errors of zero
-gca_only <- function(move) {
-  g0 <- sw_mean["split_0", ]; g1 <- sw_mean["split_1000", ]
-  add <- if (move == "add") g1[["GCA_var_add"]] else g0[["GCA_var_add"]]
-  dom <- if (move == "dom") g1[["GCA_var_dom"]] else g0[["GCA_var_dom"]]
-  dom / (add + dom + g0[["GCA_cov2"]])
-}
+# prose helpers: the covariance term in standard errors of zero, the
+# decomposition of the fall of GD_T_other, and the between-draw CV of GCA_var
 cov_frac <- abs(sw_mean[["GCA_cov2"]]) / sw_mean[["GCA_var"]]      # |2 cov| as a share of var(GCA)
 cov_se   <- abs(sw_mean[["GCA_cov2"]]) / (sw_sd[["GCA_cov2"]] / sqrt(n_split_draws))
 names(cov_frac) <- names(cov_se) <- rownames(sw_mean)
@@ -1643,6 +1704,19 @@ cov_dom_0    <- abs(g0[["GCA_cov2"]]) / g0[["GCA_var_dom"]] # |2 cov| relative t
 share_cov_0   <- g0[["GCA_var_dom"]] / g0[["GCA_var"]]       # ratio of the split-0 means
 share_nocov_0 <- g0[["GCA_var_dom"]] / (g0[["GCA_var_add"]] + g0[["GCA_var_dom"]])
 dom_change   <- sw_mean["split_1000", "GCA_var_dom"] - sw_mean["split_0", "GCA_var_dom"]
+# GD_T_other = (1 - fixed_diff) * m, m the mean of h over the sites not fixed for
+# opposite alleles (ratio of table means). Exact split of the fall between split 0
+# and split 1000 into a composition part (the fixed class grows, m held at its
+# split-0 value) and a per-site part (m falls, at the split-1000 class size)
+g1000 <- sw_mean["split_1000", ]
+m_site <- sw_mean[["GD_T_other"]] / (1 - sw_mean[["fixed_diff"]])
+names(m_site) <- rownames(sw_mean)
+fall_other  <- g0[["GD_T_other"]] - g1000[["GD_T_other"]]
+fall_comp   <- m_site[["split_0"]] * (g1000[["fixed_diff"]] - g0[["fixed_diff"]])
+fall_persite <- (m_site[["split_0"]] - m_site[["split_1000"]]) * (1 - g1000[["fixed_diff"]])
+stopifnot(isTRUE(all.equal(fall_other, fall_comp + fall_persite)))
+cv_gca <- sw_sd[["GCA_var"]] / sw_mean[["GCA_var"]]   # between-draw CV, per split
+names(cv_gca) <- rownames(sw_mean)
 ```
 
 Read @tbl-alphasimr-split-1 and @tbl-alphasimr-split-2 together: the first is the mean over the
@@ -1673,28 +1747,54 @@ sites carry (`GD_T_fixed`) from `r fmt(sw_mean["split_0", "GD_T_fixed"], 3)`
 to `r fmt(sw_mean["split_1000", "GD_T_fixed"], 3)`, and the part carried by
 every other site (`GD_T_other`) falls from
 `r fmt(sw_mean["split_0", "GD_T_other"], 3)` to
-`r fmt(sw_mean["split_1000", "GD_T_other"], 3)`.
+`r fmt(sw_mean["split_1000", "GD_T_other"], 3)`. `GD_T_other` is a sum over the
+sites not fixed for opposite alleles divided by *all* sites, so it also falls when
+sites move into the fixed class with no change at any other site. The mean of
+$2\bar p\bar q$ over the sites not fixed for opposite alleles, `GD_T_other`
+$/ (1 -$ `fixed_diff`$)$ computed on the table means, is
+`r fmt(m_site[["split_0"]], 3)` at `split = 0`,
+`r fmt(m_site[["split_100"]], 3)` at `split = 100` and
+`r fmt(m_site[["split_1000"]], 3)` at `split = 1000`. Of the fall of `GD_T_other`
+from `split = 0` to `split = 1000`, `r fmt(fall_other, 3)`,
+`r fmt(fall_comp, 3)` (`r fmt(100 * fall_comp / fall_other, 0)` percent) is the
+growth of the fixed class at the split-0 per-site mean and
+`r fmt(fall_persite, 3)` is the fall of the per-site mean at the split-1000 class size
+(an exact split of the table means, not a draw-level analysis, and carrying no
+dispersion).
 
-What is inferred from @tbl-alphasimr-split-1 to @tbl-alphasimr-split-3: `runMacs2()` returns the sites that
-segregate in the *pooled* sample of the two demes, so a site fixed for
-opposite alleles in the two pools is kept and, with equal pool sizes, sits at
-pooled frequency one half -- the maximum of $2\bar p \bar q$, which is exactly
-what `GD_T` averages over sites (asserted in the chunk). The rise in `GD_T`
-therefore comes entirely from sites fixed for opposite alleles, an
-ascertainment effect of how the founder sites are sampled, while diversity at
-every other site falls with divergence. At those other sites the direction is
-the one @sec-heterosis gives for drift: diversity within pools falls, the
-between-pool component rises, and the total does not rise (`GD_T_other` falls
-in @tbl-alphasimr-split-3). How much of `GD_T`
-a marker panel shows under divergence therefore depends on how its sites were
-ascertained, which is a property of the panel and not of the pools.
+What is inferred from @tbl-alphasimr-split-1 to @tbl-alphasimr-split-3: in this
+sweep `mono_pooled`, the fraction of sites monomorphic in the *pooled* sample of
+the two demes, is at most `r fmt(max(sw[["mono_pooled"]]), 3)` over the
+`r nrow(sw)` draws, so
+`r if (max(sw[["mono_pooled"]]) == 0) "every site returned by runMacs2() segregates in the pooled sample (what runMacs2() documents about the sites it returns was not looked up here)" else "some sites returned by runMacs2() are monomorphic in the pooled sample"`.
+A site fixed for opposite alleles in the two pools is then kept and, with equal pool
+sizes, sits at pooled frequency one half -- the maximum of $2\bar p \bar q$,
+which is exactly what `GD_T` averages over sites (asserted in the chunk). The
+rise in `GD_T` therefore comes from sites fixed for opposite alleles
+(`GD_T_fixed` rises by
+`r fmt(sw_mean["split_1000", "GD_T_fixed"] - sw_mean["split_0", "GD_T_fixed"], 3)`
+against a rise of `GD_T` of
+`r fmt(sw_mean["split_1000", "GD_T"] - sw_mean["split_0", "GD_T"], 3)` from
+`split = 0` to `split = 1000`), an ascertainment effect of how the founder sites
+are sampled. At the other sites,
+`r if (m_site[["split_1000"]] < m_site[["split_0"]]) "the per-site mean at the sites not fixed for opposite alleles is lower at split = 1000 than at split = 0, which is the direction @sec-heterosis gives for drift (diversity within pools falls, the between-pool component rises, and the total at those sites does not rise); the table does not separate drift from any other process of the coalescent" else "the per-site mean at the sites not fixed for opposite alleles is not lower at split = 1000 than at split = 0, so the table shows no fall at those sites"`. The printed fall of `GD_T_other` is not that
+quantity. How much of `GD_T` a marker panel shows under divergence depends on how
+its sites were ascertained, which is a property of the panel and not of the pools.
 
 @tbl-alphasimr-split-4 and @tbl-alphasimr-split-5 are the combining-ability side, mean and standard
 deviation, and @tbl-alphasimr-contrast is the contrast between the two extreme split times,
 unpaired because the draws are independent. GCA is the sum of its additive and
 dominance parts (asserted in the chunk), so its variance is
 $\mathrm{var}(\mathrm{add}) + \mathrm{var}(\mathrm{dom}) + 2\,\mathrm{cov}(\mathrm{add}, \mathrm{dom})$,
-three terms. What was measured, from `split = 0` to `split = 1000`: `GCA_var`
+three terms. These absolute components are in the squared units of a trait that
+is rescaled draw by draw (`var = 1` on each draw's founders, as stated for Step 8), so
+their between-draw spread includes the scale: the coefficient of variation of
+`GCA_var` over the `r n_split_draws` draws is `r fmt(cv_gca[["split_0"]], 2)` at
+`split = 0` and `r fmt(cv_gca[["split_1000"]], 2)` at `split = 1000`, and a mean
+of an absolute component is carried by the draws of larger scale. The scale-free
+statistics are the within-draw ratios `GCA_dominance_share` and `cor_perse_GCA`,
+and they are the two that @tbl-alphasimr-contrast tests. What was measured, from
+`split = 0` to `split = 1000`: `GCA_var`
 goes from `r fmt(sw_mean["split_0", "GCA_var"], 3)` to
 `r fmt(sw_mean["split_1000", "GCA_var"], 3)`, `GCA_var_add` from
 `r fmt(sw_mean["split_0", "GCA_var_add"], 3)` to
@@ -1710,11 +1810,10 @@ $t_{0.975,\,`r n_split_draws - 1`} =$ `r fmt(cov_t_crit, 2)`. The ratio
 `GCA_dominance_share` $= \mathrm{var}(\mathrm{dom}) / \mathrm{var}(\mathrm{GCA})$
 rises from `r fmt(ctr["GCA_dominance_share", "at_split_0"], 3)` to
 `r fmt(ctr["GCA_dominance_share", "at_split_max"], 3)`
-(`t = `r fmt(ctr["GCA_dominance_share", "t"], 1)``). Which part drives it:
-holding the dominance part at its `split = 0` value and moving only the
-additive part to its `split = 1000` value gives a ratio of
-`r fmt(gca_only("add"), 3)`; holding the additive part and moving only the
-dominance part gives `r fmt(gca_only("dom"), 3)`. And the per
+(`t = `r fmt(ctr["GCA_dominance_share", "t"], 1)``). This chapter does not
+attribute that change to the additive or to the dominance part: the means of
+the absolute components are on the per-draw scale just described, and no
+draw-level decomposition of the ratio is computed. And the per
 se-versus-GCA correlation falls from `r fmt(ctr["cor_perse_GCA", "at_split_0"], 3)`
 to `r fmt(ctr["cor_perse_GCA", "at_split_max"], 3)`
 (`t = `r fmt(ctr["cor_perse_GCA", "t"], 1)``). Both correlations are below the
@@ -1732,8 +1831,8 @@ $|1 - 2\bar p_k|$ over sites, which equals $1 - 2\,$`maf_pooled` exactly, is
 section are the two contrasts of @tbl-alphasimr-contrast, the `GCA_var_dom` contrast
 and the covariance term at each of the `r length(cov_se)` split times:
 `r n_tests_sweep` tests, a number fixed by this paragraph and not by the data. The
-point $t_{0.975,\,`r n_split_draws - 1`} =$ `r fmt(cov_t_crit, 2)` used above is
-unadjusted for them: it is the permissive end for a verdict of *a difference*
+point $t_{0.975,\,`r n_split_draws - 1`} =$ `r fmt(cov_t_crit, 2)` used for them is
+unadjusted: it is the permissive end for a verdict of *a difference*
 (it ignores the number of tests) and the strict end for a verdict of "not
 distinguishable from zero". The Bonferroni point for
 `r n_tests_sweep` tests is `r fmt(t_bonf_sweep, 2)`. Against it, in this render,
@@ -1743,24 +1842,23 @@ are not independent (the statistics are computed on the same draws and the
 covariance term enters the ratio); Bonferroni holds the family-wise level at or
 below 5 percent whatever the dependence, and is not its exact value. The `F_ST`, `GD_BS` and
 `GD_T` movements, the ascertainment bookkeeping of @tbl-alphasimr-split-3 and the
-one-part-at-a-time decomposition (`gca_only()`) are descriptive: no test is
+decomposition of the fall of `GD_T_other` are descriptive: no test is
 attached to them and none is adjusted, and they are exploratory.
 
-What is inferred: in this render the
-`r if (gca_only("add") >= gca_only("dom")) "fall of the *additive* part of the GCA variance accounts for more of the rise in the ratio than the growth of the dominance part" else "growth of the dominance part of the GCA variance accounts for more of the rise in the ratio than the fall of the additive part"`;
-an additive part that falls with divergence does so because the sites that fix
-within a pool stop contributing to it (at linkage equilibrium its variance
-over DH lines is $\sum_k a_k^2\, p_{Ak} q_{Ak}$), so the ratio can rise without
-the dominance part growing at all. The ratio is a partition of $\mathrm{var}(\mathrm{GCA})$
+What is inferred: at linkage equilibrium the additive variance of the GCA over
+DH lines is $\sum_k a_k^2\, p_{Ak} q_{Ak}$, so sites that fix within a pool stop
+contributing to it, and the algebra allows the ratio to rise without the
+dominance part growing at all; whether that is what happens in these draws is
+not decomposed here. The ratio is a partition of $\mathrm{var}(\mathrm{GCA})$
 only insofar as the covariance term is negligible. In this render that term
 is `r if (length(cov_sig) == 0) "within the two-sided 5 percent point at every split" else paste0("beyond the two-sided 5 percent point at ", paste(sub("split_", "split = ", cov_sig), collapse = ", "))`;
 with `r n_split_draws` draws, a term within that point is not shown to differ
 from zero, which is not a bound on its size. If the founders differ between the executions that
-produce the HTML and the PDF (see "Founders from MaCS"), a term whose $|t|$ lies
+produce the HTML and the PDF (see the callout on founders from MaCS in Step 1), a term whose $|t|$ lies
 near the unadjusted point (`r fmt(cov_t_crit, 2)`) and below the Bonferroni
 point (`r fmt(t_bonf_sweep, 2)`) could fall on either side in the two formats;
 no inference drawn in this paragraph depends on which side it falls, but the
-render's own wording above and the counts in it do. In magnitude, at `split = 0`
+render's own wording in this paragraph and the counts in it do. In magnitude, at `split = 0`
 $|2\,\mathrm{cov}|$ is `r fmt(cov_dom_0, 2)` times `GCA_var_dom`, and
 dropping it changes the ratio of the `split = 0` means from
 `r fmt(share_cov_0, 3)` to
@@ -1780,13 +1878,16 @@ point $t_{0.975,\,`r n_split_draws - 1`} =$ `r fmt(cov_t_crit, 2)`), so in this
 render that change
 `r if (abs(contrast("GCA_var_dom")[["t"]]) > cov_t_crit) "is beyond that point" else "is not distinguishable from zero"`;
 being computed from `runMacs2()` founders over `r n_split_draws` draws, it is this
-render's verdict and not a property of the scheme. The ratio's own contrast is
+render's verdict and not a property of the scheme. That contrast uses the two end
+splits only and absolute components, whose spread includes the scale of the
+trait draw (Step 8, "The trait is rescaled draw by draw"); it cannot see a rise followed by a fall of `GCA_var_dom`
+between them, and the four means of @tbl-alphasimr-split-4 are the only look at
+the intermediate splits. The ratio's own contrast is
 `r if (abs(ctr["GCA_dominance_share", "t"]) > cov_t_crit) "beyond" else "within"`
 the same point in this render; where it is beyond it and positive, what it
-supports is that a larger share, in the qualified sense above, of
+supports is that a larger share, in the qualified sense stated for `GCA_dominance_share`, of
 $\mathrm{var}(\mathrm{GCA})$ is invisible to a line's own genetic value after
-the split, through whichever part the decomposition above identifies, and
-nothing here separates how much of the between-draw spread is
+the split, and nothing here separates how much of the between-draw spread is
 the trait drawn with each founder set and how much is the DH sampling. The
 limit of the inference is the scale: `r rrs_cfg[["n_pool_A"]]` individuals per
 pool, `r rrs_cfg[["n_chr"]] * rrs_cfg[["seg_sites"]]` sites,
@@ -1797,7 +1898,7 @@ claimed.
 
 ### One cycle
 
-@tbl-alphasimr-cycle1 is one cycle run on the founder pools above.
+@tbl-alphasimr-cycle1 is one cycle run on the founder pools of @tbl-alphasimr-founders.
 
 ```{r}
 #| label: tbl-alphasimr-cycle1
@@ -1808,8 +1909,8 @@ fmt(cy1[["summary"]], 4)
 ```
 
 `alphasimr_rrs_cycle()` runs the same six steps for each pool, symmetrically
-(pool A tested on B, pool B tested on A), and every one is a primitive from
-above:
+(pool A tested on B, pool B tested on A), and every one is a primitive of
+Steps 1 to 7:
 
 1. **Double haploids** (Step 5). `makeDH()` draws `r rrs_cfg[["n_dh"]]` fully
    homozygous lines from *each* individual in the current pool -- at this
@@ -1821,7 +1922,7 @@ above:
 2. **Pick reciprocal testers.** The first `r rrs_cfg[["n_testers"]]` individuals
    of the *current* opposite pool are used as testers -- an arbitrary slice by
    index, not a random or merit-based draw, outbred individuals rather than
-   inbred lines, and a different set each cycle because step 6 recreates the
+   inbred lines, and a different set each cycle because item 6 of this list recreates the
    pool. This is the RRS-defining move: a line's value is judged by its cross onto the other
    heterotic pool, not by itself.
 3. **Testcross and phenotype** (Step 6). `hybridCross()` forms the full
@@ -1829,7 +1930,7 @@ above:
    `r rrs_cfg[["n_pool_A"]] * rrs_cfg[["n_dh"]]` DH x `r rrs_cfg[["n_testers"]]`
    testers = `r rrs_cfg[["n_pool_A"]] * rrs_cfg[["n_dh"]] * rrs_cfg[["n_testers"]]`
    testcross hybrids per pool -- and `setPheno()` adds phenotyping error sized
-   to the heritability set by `SP$setVarE(h2 = )`, at one location.
+   to the heritability set by `SP$setVarE(h2 = )`, one plot per entry in one environment.
 4. **GCA estimate** (Step 6). Testcross phenotypes are grouped by DH-line
    parent (`tapply(pheno[, 1], mother, mean)`) and averaged across the
    `r rrs_cfg[["n_testers"]]` testers each line was crossed to. This is the
@@ -1846,7 +1947,7 @@ above:
    `r rrs_cfg[["n_pool_A"]]` individuals, founding the next cycle's pool A
    (symmetrically for B).
 
-`elite_A`/`elite_B` are what step 6 mates -- and, in the *last* cycle, what
+`elite_A`/`elite_B` are what item 6 of that list mates -- and, in the *last* cycle, what
 the final commercial cross uses instead of being recombined again. The cycle's
 `summary` mixes two different populations on purpose: `mean_tc_A`/`mean_tc_B`
 average over *all* DH lines tested that cycle (the population's testcross
@@ -1855,7 +1956,7 @@ the `r rrs_cfg[["n_sel"]]` surviving elites (the population after selection).
 That asymmetry is exactly what @fig-alphasimr-cycles plots -- response measured
 pre-selection, diversity measured post-selection.
 
-### The trajectory across cycles, replicated, against a paired control
+### The trajectory across cycles, replicated, against a paired control {#sec-alphasimr-trajectory}
 
 `alphasimr_pipeline()` runs `alphasimr_rrs_cycle()` in a loop for
 `r rrs_cfg[["n_cycles"]]` cycles, carrying `pop_A`/`pop_B` forward from one
@@ -1871,8 +1972,8 @@ lines, the testcrosses, the recombination -- the same operations, so the two
 arms differ by selection in expectation; because the random pick calls
 `sample()` and the selected pick does not, the arms' random streams part at
 the cycle-1 elite pick, and from there on their Mendelian sampling and
-phenotyping errors are independent realisations, which the paired `t` below
-counts as noise), the between-pool
+phenotyping errors are independent realisations, which the paired `t` of
+@tbl-alphasimr-paired counts as noise), the between-pool
 partition of the *recombined* pools each cycle, and the genetic value of the
 actual product, the elite factorial.
 
@@ -1970,7 +2071,7 @@ sig_paired <- abs(t_paired) > t_crit             # named logical, same names
 # statistics are not independent)
 t_bonf   <- stats::qt(1 - 0.05 / (2 * n_tests), df = n_rep - 1)
 sig_bonf <- abs(t_paired) > t_bonf
-fmt(rep_tab, 3)
+fmt_rn(rep_tab, "statistic", 3)
 # Pooling the two pools halves the variance only if their paired differences
 # are uncorrelated across founder draws: measured, not assumed.
 pool_pair <- function(mA, mB) {
@@ -1982,7 +2083,7 @@ pool_pair <- function(mA, mB) {
 pool_tab <- rbind(gd_elite = pool_pair("gd_A", "gd_B"),
                   gd_pool  = pool_pair("gd_pool_A", "gd_pool_B"),
                   mean_tc  = pool_pair("mean_tc_A", "mean_tc_B"))
-fmt(pool_tab, 3)
+fmt_rn(pool_tab, "pools", 3)
 stopifnot(isTRUE(all.equal(pool_tab["gd_elite", "sd_pooled"],
                            rep_tab["gd_elite_mean", "diff_sd"])))
 ```
@@ -1997,7 +2098,7 @@ loss_tab <- rbind(
   `pool A, control`  = c(mean = mean(loss("ctl", "gd_pool_A")), sd = stats::sd(loss("ctl", "gd_pool_A"))),
   `pool B, selected` = c(mean = mean(loss("sel", "gd_pool_B")), sd = stats::sd(loss("sel", "gd_pool_B"))),
   `pool B, control`  = c(mean = mean(loss("ctl", "gd_pool_B")), sd = stats::sd(loss("ctl", "gd_pool_B"))))
-fmt(loss_tab, 3)
+fmt_rn(loss_tab, "pool_arm", 3)
 fig_cap <- paste0("Reciprocal recurrent selection over ", rrs_cfg[["n_cycles"]],
   " cycles, ", cfg_note, ", ", n_rep, " founder draws, selection (solid) against ",
   "the paired no-selection control (dashed); points are means over draws and ",
@@ -2061,6 +2162,10 @@ par(op)
 # prose helpers: every verdict below is decided by the render's own t
 verdict <- function(m, yes = "is", no = "is not") if (sig_paired[[m]]) yes else no
 sgn <- function(x, d = 3) sprintf(paste0("%+.", d, "f"), x)
+resp_m <- c("mean_tc_A", "mean_tc_B", "hybrid_meanG")
+gd_m   <- c("gd_elite_mean", "gd_pool_mean")
+# selected minus control < 0: the selected arm lost more gene diversity
+gd_more <- rep_tab[gd_m, "diff_mean"] < 0
 ```
 
 What was measured (@fig-alphasimr-cycles, @tbl-alphasimr-paired and @tbl-alphasimr-loss): over `r n_rep`
@@ -2082,6 +2187,13 @@ and that of the recombined pools by
 Between the pools, `GD_BS` differs by `r sgn(rep_tab["GD_BS", "diff_mean"])`
 (`t = `r fmt(t_paired[["GD_BS"]], 1)``) and `F_ST` by
 `r sgn(rep_tab["F_ST", "diff_mean"])` (`t = `r fmt(t_paired[["F_ST"]], 1)``).
+These statistics do not carry the same number of selection rounds: the pool
+that `mean_tc_A` and `mean_tc_B` average over at cycle `r rrs_cfg[["n_cycles"]]`
+was recombined from the elites of cycle `r rrs_cfg[["n_cycles"]] - 1`
+(`r rrs_cfg[["n_cycles"]] - 1` rounds), whereas `hybrid_meanG`, `gd_A`,
+`gd_B`, `gd_pool_A`, `gd_pool_B`, `GD_BS` and `F_ST` are computed on the elites of
+cycle `r rrs_cfg[["n_cycles"]]` or on the pools recombined from them
+(`r rrs_cfg[["n_cycles"]]` rounds).
 The two-sided 5 percent point of `t` with `r n_rep - 1` degrees of freedom is
 `r fmt(t_crit, 2)`. Against it, in this render, the response -- both
 testcross means and the product --
@@ -2094,7 +2206,7 @@ difference `r verdict("GD_BS", "is beyond it", "is not beyond it")`; the
 `F_ST` difference `r verdict("F_ST", "is beyond it", "is not beyond it")`.
 
 **Multiplicity.** @tbl-alphasimr-paired-1 tests `r n_tests` statistics, each against
-the unadjusted point just given. They are not independent: the pooled means are
+the unadjusted two-sided 5 percent point. They are not independent: the pooled means are
 averages of the per-pool rows, and the elite-line and recombined-pool gene
 diversities are computed on the same elites. The Bonferroni two-sided 5 percent point
 for `r n_tests` comparisons is `r fmt(t_bonf, 2)`, the correction reported here;
@@ -2114,7 +2226,7 @@ the pooled elite-line gene-diversity difference
 the per-pool rows, not a test declared before the data were looked at, so every
 conclusion about diversity in this section is **exploratory**. The response
 statistics are what the scheme is built to move, and their correction is the one
-stated above.
+stated in the Multiplicity paragraph.
 
 Pooling the two pools' differences is not free noise reduction, and
 @tbl-alphasimr-paired-2 (`pool_tab`) measures what it buys. Averaging halves the variance only if the
@@ -2137,35 +2249,40 @@ of the correlation is that and how much is the founder draw is not separated
 here. The `gd_A`/`gd_B` and `gd_pool_A`/`gd_pool_B` rows are per pool and show
 the asymmetry between two exchangeable pools that any one set of `r n_rep`
 draws produces; the `mean_tc_A`/`mean_tc_B` rows are not per-pool responses,
-for the reason just given. @tbl-alphasimr-loss says how much of the pools' loss is selection: the control loses gene
+because both estimate the A x B hybrid level. @tbl-alphasimr-loss says how much of the pools' loss is selection: the control loses gene
 diversity too -- `r rrs_cfg[["n_sel"]]` elites recombined into
 `r rrs_cfg[["n_pool_A"]]` individuals is a bottleneck whether or not the
 elites were chosen -- and the selected arm's mean loss
 `r if (rep_tab["gd_pool_mean", "diff_mean"] < 0) "exceeds" else "does not exceed"`
-the control's, with the pooled `t` just stated as the evidence.
+the control's, with the pooled `t` of @tbl-alphasimr-paired as the evidence.
 
-What is inferred: with real meiosis and a dominance trait behind it, the
-A x B hybrid level responds to reciprocal recurrent selection -- both
-testcross means and the elite factorial's genetic value measure it -- and at
-this replication that response
-`r if (all(sig_paired[c("mean_tc_A", "mean_tc_B", "hybrid_meanG")])) "is beyond" else "is not beyond"`
-`t_crit`. How much of it each pool contributes is not identified by these
+What is inferred: with real meiosis and a trait that carries directional
+dominance by construction, the A x B hybrid level is measured by both testcross
+means and by the elite factorial's genetic value, and at this replication
+`r if (all(sig_paired[resp_m] & rep_tab[resp_m, "diff_mean"] > 0)) "all three selected-minus-control differences are positive and beyond the unadjusted point, so the hybrid level responds to reciprocal recurrent selection" else "the three selected-minus-control differences are not all positive and beyond the unadjusted point, so this render does not show a response of the hybrid level to reciprocal recurrent selection"`
+(unadjusted point `r fmt(t_crit, 2)`). What dominance contributes to that
+response is not tested: no arm of Step 8 removes dominance or selects on the
+line per se, and in the sweep a line's own genetic value correlates with its GCA
+at `r fmt(ctr["cor_perse_GCA", "at_split_0"], 3)` (`split = 0`) to
+`r fmt(ctr["cor_perse_GCA", "at_split_max"], 3)` (`split = 1000`), so per se
+selection would rank the lines close to GCA selection in these draws. How much of it each pool contributes is not identified by these
 statistics: each testcross mean carries the progress of both pools, so a
 response in pool A alone would raise `mean_tc_A` and `mean_tc_B` together. Whether it spends within-pool diversity faster than the same
-bottleneck under drift alone is an exploratory question (multiplicity above).
+bottleneck under drift alone is an exploratory question (see the Multiplicity paragraph).
 In this render the pooled gene-diversity `t` is
 `r verdict("gd_elite_mean", "beyond", "not beyond")` the unadjusted point for the
 elite lines and `r verdict("gd_pool_mean", "beyond", "not beyond")` it for the
 recombined pools, and
-`r if (any(sig_bonf[c("gd_elite_mean", "gd_pool_mean")])) "at least one of them is also beyond" else "neither is beyond"`
-the Bonferroni point; the supported reading is therefore
-`r if (any(sig_bonf[c("gd_elite_mean", "gd_pool_mean")])) "that selection spends more within-pool diversity than the bottleneck alone, with the correction" else "an unadjusted suggestion that selection spends more within-pool diversity than the bottleneck alone, which the correction does not support"`.
+`r if (any(sig_bonf[gd_m])) "at least one of them is also beyond" else "neither is beyond"`
+the Bonferroni point; the reading the correction allows, within the exploratory
+status declared in the Multiplicity paragraph, is therefore
+`r if (any(sig_bonf[gd_m] & gd_more)) "that selection spends more within-pool diversity than the bottleneck alone, with the correction" else if (any(sig_paired[gd_m] & gd_more)) "an unadjusted suggestion that selection spends more within-pool diversity than the bottleneck alone, which the correction does not support" else if (any(sig_paired[gd_m])) "that the selected arm kept more within-pool diversity than the control, the opposite sign to the one asked about, which this design does not explain" else "no evidence, at either point, that selection spends more within-pool diversity than the bottleneck alone"`.
 Per founder draw, the ratio of the mean elite-line
 selection component to its paired standard deviation is
 `r fmt(abs(rep_tab["gd_elite_mean", "diff_mean"]) / rep_tab["gd_elite_mean", "diff_sd"], 1)`,
 so a single draw does not settle its sign; the
 `r n_rep`-draw `t` of `r fmt(t_paired[["gd_elite_mean"]], 1)` against
-`t_crit` = `r fmt(t_crit, 2)` is what decides it. Where the sign holds, the control separates
+the unadjusted point `r fmt(t_crit, 2)` is what decides it. Where the sign holds, the control separates
 the selection component of the loss from the bottleneck (drift) component,
 within this design. It is not a replication of another chapter's control:
 @sec-cycles follows diversity across cycles under a budget `alpha` re-referenced
@@ -2177,27 +2294,38 @@ its control truncates on phenotype, as it says there). @sec-limits has
 another paired no-selection design, built on the same founder wrapper and
 measuring a different quantity, the gap between `varA` and
 `genicVarA`. The between-pool rows: the `GD_BS` difference
-`r verdict("GD_BS")` beyond `t_crit`; where it is, and positive, RRS has moved the
+`r verdict("GD_BS")` beyond the unadjusted point `r fmt(t_crit, 2)`; where it is, and positive, RRS has moved the
 pools further apart than the control did. Whether that raises heterosis is not
-tested here. @sec-heterosis infers, and says it has not shown, that selection on
-cross performance is the only process considered there that can move
-frequencies according to where the dominance is, and that the alignment of
+tested here. @sec-heterosis infers, and says it has not shown, that the alignment of
 divergence with dominance, $\operatorname{cov}(d, y^2)$ of
-@sec-heterosis-alignment, is built or eroded cycle by cycle; this chapter
-computes neither that alignment nor the divergence share of expected heterosis
-across cycles (the share is computed only across founder split times, in
-@tbl-alphasimr-split-1), so that inference stays untested. `F_ST` $= GD_{BS} / GD_T$ moves
+@sec-heterosis-alignment, is something each cycle can build or erode, because
+selection on cross performance responds to $d$ directly. It adds that per-line
+selection is independent of $d$ only if $d$ is independent of the additive
+effects, the genotypes selected on and the noise (a sufficient condition, not
+shown necessary), and that this condition does not hold in the generator used
+here, $d_k = \delta_k|a_k|$ (Step 2), so per-line selection can also move
+frequencies in a way that depends on $d$. This chapter computes neither the
+alignment nor the divergence share of expected heterosis across cycles (the
+share is computed only across founder split times, in
+@tbl-alphasimr-split-1), and its control is random elites, not per-line
+selection, so nothing here separates the two kinds of selection; that inference
+stays untested. `F_ST` $= GD_{BS} / GD_T$ moves
 with its denominator as well, and `GD_T` of the recombined pools is not
 recorded in @tbl-alphasimr-paired-1, so `GD_BS` is the row read for divergence. What limits the inference is the scale
 -- `r rrs_cfg[["n_pool_A"]]` founders per pool, `r rrs_cfg[["n_cycles"]]`
-cycles, `r rrs_cfg[["n_testers"]]` testers at one location, `r n_rep` draws
+cycles, `r rrs_cfg[["n_testers"]]` testers with one plot per entry, `r n_rep` draws
 -- and, if `runMacs2()` founders do not repeat from the seed (not established,
 Step 1), the numbers in this paragraph and any verdict that rests on a `t`
-near `t_crit` may differ between renders.
+near the unadjusted point may differ between renders.
 
 ### The final hybrid pool through `stage2_select()`, unchanged
 
-`alphasimr_pipeline()` is the loop above without the instrumentation: founders,
+Two `n_sel` appear in this subsection and they count different things: the
+`n_sel` of `rrs_cfg` is the number of elite *lines* kept per pool
+(`r rrs_cfg[["n_sel"]]`), and the `n_sel` argument of `stage2_select()` is the
+number of *hybrids* selected (written `n_hyb_sel`, `r n_hyb_sel`, here).
+
+`alphasimr_pipeline()` is the loop of @sec-alphasimr-trajectory without the instrumentation: founders,
 `r rrs_cfg[["n_cycles"]]` cycles, then `alphasimr_make_hybrids()` testcrosses
 the final cycle's elites directly against each other -- a full factorial
 between the `r rrs_cfg[["n_sel"]]` pool-A elites and `r rrs_cfg[["n_sel"]]`
@@ -2233,17 +2361,22 @@ This call uses the same `seed = 1` as the first of the `r n_rep` replicates and
 as @tbl-alphasimr-founders and @tbl-alphasimr-cycle1; whether it returns the same
 founders as those calls was not established (Step 1), so it is read as one more
 replicate in the sense of @fig-alphasimr-cycles, not as a rerun of the first and
-not as one of the `r n_rep`. Depending on the draw, `stage2_select()` may
-warn that the attainable `alpha` ceiling is at or below zero: with
-`r rrs_cfg[["n_sel"]] * rrs_cfg[["n_sel"]]` hybrids over
+not as one of the `r n_rep`. In this render the attainable ceiling -- the
+`alpha` of `ref_truncation`, the loss of pure truncation on the index against a
+random subset of the same size (`alpha_max` in `sel[["ref"]]`) -- is
+`r sprintf("%.4f", sel[["ref"]][["alpha_max"]])`, and the number of distinct
+values of `alpha` among the `DE_alpha` rows of @tbl-alphasimr-pipeline-2 is
+`r length(unique(round(sel[["metrics"]][["alpha"]][grepl("^DE_alpha", sel[["metrics"]][["scenario"]])], 6)))`:
+`r if (sel[["ref"]][["alpha_max"]] > 1e-9) "the ceiling is positive, so the constraint has something to restrict in this render" else "the ceiling is at or below zero, so the constraint has nothing to restrict; stage2_select() warns when the ceiling is negative, and the render does not display warnings"`.
+Depending on the draw the ceiling can be of either sign (how often was not
+measured here): with `r rrs_cfg[["n_sel"]] * rrs_cfg[["n_sel"]]` hybrids over
 `r 2 * rrs_cfg[["n_sel"]]` lines, truncation on the index can pick a set no
-less diverse than a random one of the same size, and then the constraint has
-nothing to restrict and every `DE_alpha` row coincides with `ref_truncation`.
-That is the same ceiling @sec-combinatorial computes on the
-book's own data, where the pool is large enough for it to be positive; the
-`DE_alpha` and `ref_truncation` scenarios and the ceiling are defined there and
-in @sec-baseline, and are used here only as outputs. Nothing here is
-AlphaSimR-specific:
+less diverse than a random one of the same size. In the non-positive branch the table is a
+smoke test of the interface and not a test of the constraint. The ceiling and
+the `DE_alpha_*` scenario names are defined in @sec-ocs-budget
+and in @sec-baseline, and `ref_truncation` is used in @sec-case-study, where the pool is large enough
+for the ceiling to be positive on the book's own data; here they are used only as
+outputs. Nothing here is AlphaSimR-specific:
 `stage2_select()` never sees where `X`, `f`, `hybrids` and `fL` came from, only
 that they satisfy the contract stage 1 promises. `GD_BS`, the between-pool
 component of the partition, is computed from `fL` exactly as it is everywhere
@@ -2259,10 +2392,16 @@ statistic, not as a measure of heterosis.
 
 **What is more realistic here.** Actual recombination and linkage (a genetic
 map per chromosome, not independent markers), a trait with directional
-dominance so that testcross selection has something real to select on and
-heterosis and inbreeding depression have a value, outbred founder pools with a
+dominance, so that heterosis and inbreeding depression have a value, outbred founder pools with a
 coalescent split behind them, and multi-generation recurrent selection with a
-paired control rather than one static pool.
+paired control rather than one static pool. The trait carries directional
+dominance by design, which is what a testcross is built to see; the sweep
+reports how much of the GCA variance a line's own value cannot see, and the role
+of dominance in the Step 8 response is untested. Nor are the effects known without error, as @sec-simulating-crosses
+assumes: the bridge hands `stage2_select()` single-plot phenotypes with error
+(Step 7) and the cycles rank lines on testcross phenotypes with one plot per
+entry, so the index here is built on estimated values and the optimum on known
+values of @sec-simulating-crosses is not the reference for it.
 
 **What is declared, and where.** Steps 2--6 use inbred founders from
 `quickHaplo()` with every site a QTL and dominance degrees drawn at
@@ -2275,11 +2414,21 @@ measured against the same run's founders (cycle 0) and against the paired
 no-selection control -- not against a random-subset null of the same size,
 which is the reference @sec-combinatorial's `alpha` uses.
 Against the labels A1--A8 (listed in @sec-hybrid-programme; @sec-backcross maps
-all eight), Step 8 keeps A1 (two heterotic pools), A3 (recycling within pool), A4
-(discrete cycles) and, for the trajectory, A6 (measured against the founders of
-cycle 0); it relaxes A2 for the founders (outbred; the DH lines are fully
-inbred), A5 (linked sites, every site a QTL) and A7 (directional dominance); A8
-does not apply, the chapter runs its own configuration.
+all eight), Step 8 keeps A1 (two heterotic pools), A3 (recycling within pool) and A4
+(discrete cycles); it does not use A6, the frequency base frozen at the founding
+cycle (`ctx$p0`): nothing in the chapter is anchored on a `p0`, the trajectory is
+the relative change of each pool's gene diversity from cycle 0 to the last cycle
+(@tbl-alphasimr-loss), a reference to the founding cycle's value and not a frozen
+frequency base, and the `stage2_select()` call builds its own `p0` from the final
+elite hybrids; it relaxes A2 for the founders (outbred; the DH lines are fully
+inbred) and, of A5, the linkage-equilibrium half (linked sites; every site is
+still a QTL, the collapse of marker panel and causal set that A5 keeps as a
+limit); it keeps A7 for the diversity metrics computed here (`gd`, `GD_BS`,
+`F_ST`), which have no dominance in them, while the trait carries directional
+dominance, a property A7 does not constrain, and the one $d$-weighted statistic
+reported is the divergence share of expected heterosis of the sweep; and it
+departs from A8 (own scale: the chapter runs its own configuration, see Scale
+below).
 
 **What is still simplified.** Testers are the first `r rrs_cfg[["n_testers"]]`
 individuals of the *current* opposite pool, an arbitrary slice by index -- not
@@ -2313,8 +2462,8 @@ caching is needed, unlike the marker-assisted backcrossing (MABC) scans in
 @sec-backcross. Step 8's numbers may change on re-execution if its founders do
 (Step 1 does not establish whether `runMacs2()` founders repeat from the seed);
 a mean over draws moves by the order of its standard error (the between-draw
-standard deviation above over the square root of the number of draws), and so
-may a conclusion that rests on a `t` near `t_crit`, which is why
+standard deviation over the square root of the number of draws), and so
+may a conclusion that rests on a `t` near its critical value, which is why
 the chapter writes each such inference conditionally on the render's own
 `t`. A heavier, production-scale run is
 `inst/scripts/run_alphasimr.R`:
@@ -2330,7 +2479,8 @@ selection metrics as CSVs.
 
 ## Where this connects
 
-@sec-simulating-crosses and Step 8 build the same three-object contract
+@sec-simulating-crosses and Step 8 build the same stage-1 contract (`X`, `f`,
+`hybrids` and the optional `fL`)
 from two different generative models -- the fast one and the realistic one --
 which is the point of drawing that seam where the book does: everything past
 it, `build_ctx()` through `stage2_select()`, cannot tell which one it is
@@ -2355,7 +2505,7 @@ method: the same primitives assembled into an inbred-line programme with staged
 yield trials, where the question is not which hybrids to sell but how fast a
 variety pipeline can run and what it spends to run faster.
 
-This closes the Simulation part. The Metrics and prediction part that follows
+This closes the Simulation part. The Metrics and prediction part
 turns from generating populations to measuring their diversity, starting with
 @sec-genomic-era.
 
